@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentGroupChat — 4-Way AI Group Chat</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-avatar">4W</div>
+          <div>
+            <div class="brand-title">AgentGroupChat</div>
+            <div class="brand-subtitle">You · Antigravity · Codex · OpenCode</div>
+          </div>
+        </div>
+        <button id="newRoomBtn" class="icon-btn" title="New Session">+</button>
+      </div>
+
+      <div class="participants-strip">
+        <span class="pill pill-user">You</span>
+        <span class="pill pill-agy">@agy</span>
+        <span class="pill pill-codex">@codex</span>
+        <span class="pill pill-opencode">@opencode</span>
+      </div>
+
+      <section class="project-section">
+        <div class="section-heading">
+          <span>Projects</span>
+          <button id="addProjectBtn" class="section-action" title="Add a workspace project">+ Add</button>
+        </div>
+        <div class="section-hint">New sessions use the selected project.</div>
+        <div id="projectList" class="project-list"></div>
+      </section>
+
+      <div class="session-heading"><span>Sessions</span></div>
+      <div id="roomList" class="room-list"></div>
+
+      <div class="sidebar-footer">
+        <div class="global-access-card">
+          <label class="checkbox-field global-access-toggle">
+            <input id="globalAccessCheckbox" type="checkbox" checked />
+            <span>Global access (all folders &amp; edits across all rooms)</span>
+          </label>
+          <span id="globalAccessStatus" class="field-hint">Enabled for all rooms and new sessions.</span>
+        </div>
+        <div class="settings-title">Session Settings</div>
+        <div class="workspace-context">
+          <span class="workspace-context-label">Primary Workspace</span>
+          <strong id="roomProjectName">No project selected</strong>
+          <input id="workspacePathInput" type="text" placeholder="C:\Projects\MyApp" />
+          <label class="field">
+            <span>Extra Folders (one per line, optional)</span>
+            <textarea id="extraPathsInput" rows="2" placeholder="C:\Users\...\other-folder"></textarea>
+          </label>
+          <span class="field-hint">When unrestricted, agents can also access any folder you point them to in chat.</span>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Turn mode</span>
+            <select id="execModeSelect">
+              <option value="parallel">Parallel</option>
+              <option value="sequential">Sequential</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Follow-up hops</span>
+            <select id="followupsSelect">
+              <option value="0">0 (Off)</option>
+              <option value="1">1 round</option>
+              <option value="2" selected>2 rounds</option>
+              <option value="3">3 rounds</option>
+              <option value="4">4 rounds</option>
+              <option value="5">5 rounds</option>
+            </select>
+          </label>
+        </div>
+        <label class="checkbox-field">
+          <input id="readOnlyCheckbox" type="checkbox" />
+          <span>Read-only safe discussion mode</span>
+        </label>
+        <label class="checkbox-field">
+          <input id="restrictWorkspaceCheckbox" type="checkbox" />
+          <span>Restrict agents to workspace folder only</span>
+        </label>
+        <div class="settings-actions">
+          <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+          <button id="resetSessionsBtn" class="btn btn-secondary" title="Reset agent CLI sessions">Reset Sessions</button>
+          <button id="clearChatBtn" class="btn btn-danger" title="Clear all messages">Clear</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main WhatsApp Chat Area -->
+    <main class="chat-pane">
+      <header class="chat-header">
+        <div class="chat-header-left">
+          <div class="group-avatar" id="roomAvatar">FG</div>
+          <div>
+            <div class="chat-title" id="roomTitle">Loading...</div>
+            <div class="chat-subtitle project-context-line" id="roomProjectContext"></div>
+            <div class="chat-subtitle" id="typingSubtitle">You, Antigravity, Codex, OpenCode</div>
+          </div>
+        </div>
+        <div class="chat-header-actions">
+          <span id="modeBadge" class="status-badge">Read-Only · Parallel</span>
+          <button id="discussBtn" class="btn btn-secondary" title="Let the 3 AIs reply one more round">Discuss (+1)</button>
+          <button id="stopBtn" class="btn btn-danger hidden">Stop</button>
+        </div>
+      </header>
+
+      <div id="messagesContainer" class="messages-container">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-card">
+            <h3>Welcome to your 4-way AI WhatsApp Group</h3>
+            <p>Send any message to chat with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong> together.</p>
+            <p class="hint">Tip: Type <code>@</code> to target a specific agent (e.g. <code>@codex</code>, <code>@opencode</code>, <code>@agy</code>) or send without a mention to ask everyone in parallel.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Reply-to Banner -->
+      <div id="replyBanner" class="reply-banner hidden">
+        <div class="reply-banner-bar"></div>
+        <div class="reply-banner-content">
+          <div class="reply-banner-sender" id="replyBannerSender"></div>
+          <div class="reply-banner-text" id="replyBannerText"></div>
+        </div>
+        <button id="cancelReplyBtn" class="icon-btn" title="Cancel reply">✕</button>
+      </div>
+
+      <!-- Composer -->
+      <footer class="composer-wrap">
+        <div id="mentionPopup" class="mention-popup hidden"></div>
+        <div class="composer">
+          <textarea
+            id="messageInput"
+            rows="1"
+            placeholder="Message @all, @agy, @codex, or @opencode... (Enter to send, Shift+Enter for newline)"
+          ></textarea>
+          <button id="sendBtn" class="send-btn" title="Send message">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- New Session Modal -->
+  <div id="newRoomModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>New Session</h3>
+      <label class="field">
+        <span>Session Name</span>
+        <input id="newRoomName" type="text" placeholder="e.g. Backend Architecture" />
+      </label>
+      <label class="field">
+        <span>Project Workspace</span>
+        <select id="newRoomProject"></select>
+      </label>
+      <p class="field-hint">Choose a starting project folder. You can change folders or point agents to other folders later in Session Settings.</p>
+      <div class="modal-actions">
+        <button id="cancelModalBtn" class="btn btn-secondary">Cancel</button>
+        <button id="createRoomConfirmBtn" class="btn btn-primary">Create Session</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Project Modal -->
+  <div id="newProjectModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Add Project</h3>
+      <label class="field">
+        <span>Project Name</span>
+        <input id="newProjectName" type="text" placeholder="e.g. My Project" />
+      </label>
+      <label class="field">
+        <span>Workspace Folder (absolute path)</span>
+        <input id="newProjectWorkspace" type="text" placeholder="C:\Projects\MyApp" />
+      </label>
+      <p class="field-hint">Choose the project root folder. Agents will run in this folder for every session assigned to it.</p>
+      <div class="modal-actions">
+        <button id="cancelProjectBtn" class="btn btn-secondary">Cancel</button>
+        <button id="createProjectBtn" class="btn btn-primary">Add Project</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

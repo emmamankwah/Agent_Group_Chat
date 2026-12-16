@@ -1,0 +1,404 @@
+"""Group chat orchestrator: mention routing, delta prompts, parallel turns, and follow-up hops."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import os
+import re
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from .adapters import AgyAdapter, CodexAdapter, OpenCodeAdapter
+from .adapters.base import AdapterResult, AgentAdapter
+from .models import ALL_AGENTS, PARTICIPANT_META, AgentId, Message, Room, SenderId
+
+BroadcastCallback = Callable[[dict], Awaitable[None]]
+
+_MENTION_ALIASES: dict[str, str] = {
+    "agy": "agy",
+    "antigravity": "agy",
+    "codex": "codex",
+    "opencode": "opencode",
+    "all": "all",
+    "everyone": "all",
+}
+_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_])@([A-Za-z0-9_]+)")
+_QUOTED_WIN_PATH_RE = re.compile(r"""["'`]([A-Za-z]:[\\/][^"'`\r\n]+)["'`]""")
+_UNQUOTED_WIN_PATH_RE = re.compile(r"""(?<![A-Za-z0-9_])([A-Za-z]:[\\/][^\s"'`<>|*?\r\n]+)""")
+
+
+def extract_pointed_dirs(room: Room, messages: list[Message]) -> list[str]:
+    """Collect valid external directories from room settings and chat messages."""
+    primary_key = os.path.normcase(os.path.normpath(room.settings.workspace_path))
+    seen: set[str] = {primary_key}
+    dirs: list[str] = []
+
+    def _add_if_dir(raw_path: str) -> None:
+        cleaned = raw_path.strip().rstrip(".,;:!?)]}")
+        if not cleaned:
+            return
+        try:
+            candidate = Path(cleaned).expanduser()
+            if candidate.is_file():
+                candidate = candidate.parent
+            if not candidate.is_dir():
+                return
+            resolved = str(candidate.resolve())
+        except OSError:
+            return
+        key = os.path.normcase(os.path.normpath(resolved))
+        if key not in seen:
+            seen.add(key)
+            dirs.append(resolved)
+
+    for configured in room.settings.extra_workspace_paths:
+        _add_if_dir(configured)
+
+    if not room.settings.restrict_to_workspace:
+        for msg in messages:
+            for match in _QUOTED_WIN_PATH_RE.finditer(msg.text):
+                _add_if_dir(match.group(1))
+            for match in _UNQUOTED_WIN_PATH_RE.finditer(msg.text):
+                _add_if_dir(match.group(1))
+
+    return dirs
+
+
+def parse_mentions(text: str) -> list[str]:
+    """Extract normalized unique targets ('agy', 'codex', 'opencode', 'all') from text."""
+    seen: list[str] = []
+    for match in _MENTION_RE.finditer(text):
+        key = _MENTION_ALIASES.get(match.group(1).lower())
+        if key and key not in seen:
+            seen.append(key)
+    return seen
+
+
+def resolve_user_targets(text: str, reply_to_sender: SenderId | None = None) -> list[AgentId]:
+    """Determine which agents should respond to a user message."""
+    mentions = parse_mentions(text)
+    if "all" in mentions:
+        return list(ALL_AGENTS)
+    explicit: list[AgentId] = [m for m in mentions if m in ALL_AGENTS]  # type: ignore[misc]
+    if explicit:
+        return explicit
+    if reply_to_sender in ALL_AGENTS:
+        return [reply_to_sender]  # type: ignore[list-item]
+    return list(ALL_AGENTS)
+
+
+def resolve_followup_targets(round_messages: list[Message]) -> list[AgentId]:
+    """Determine which agents were @mentioned by other agents in the finished round."""
+    targets: list[AgentId] = []
+    for msg in round_messages:
+        if msg.is_error or msg.sender == "user":
+            continue
+        mentions = parse_mentions(msg.text)
+        if "all" in mentions:
+            for agent in ALL_AGENTS:
+                if agent != msg.sender and agent not in targets:
+                    targets.append(agent)
+            continue
+        for m in mentions:
+            if m in ALL_AGENTS and m != msg.sender and m not in targets:
+                targets.append(m)  # type: ignore[arg-type]
+    return targets
+
+
+def build_agent_prompt(
+    room: Room,
+    agent_id: AgentId,
+    snapshot_messages: list[Message],
+    has_session: bool,
+) -> tuple[str, list[str]]:
+    """Build the delta prompt from unseen messages and return `(prompt, consumed_msg_ids)`."""
+    seen_set = set(room.seen_msg_ids.get(agent_id, []))
+    unseen = [m for m in snapshot_messages if m.id not in seen_set]
+    consumed_ids = [m.id for m in unseen]
+
+    if has_session:
+        unseen_for_prompt = [m for m in unseen if m.sender != agent_id]
+    else:
+        unseen_for_prompt = unseen
+
+    my_name = PARTICIPANT_META[agent_id]["name"]
+    my_handle = PARTICIPANT_META[agent_id]["handle"]
+    project_name = room.project_name or "Unassigned project"
+    extra_paths = room.settings.extra_workspace_paths
+    if room.settings.restrict_to_workspace:
+        extra_line = (
+            f"Additional allowed folders: {', '.join(extra_paths)}.\n" if extra_paths else ""
+        )
+        project_context = (
+            f"Active project: {project_name} (project ID: {room.project_id or 'unassigned'}).\n"
+            f"Workspace directory: {room.settings.workspace_path}.\n"
+            f"{extra_line}"
+            "Restrict file access to the workspace directory (and any listed additional folders). "
+            "Do not switch to other paths mentioned in chat.\n"
+        )
+    else:
+        extra_line = (
+            f"Additional attached folders: {', '.join(extra_paths)}.\n" if extra_paths else ""
+        )
+        project_context = (
+            f"Primary project: {project_name} (project ID: {room.project_id or 'unassigned'}).\n"
+            f"Primary workspace directory: {room.settings.workspace_path}.\n"
+            f"{extra_line}"
+            "Folder access is UNRESTRICTED: you are NOT limited to the primary workspace directory. "
+            "You can access and work in any folder the user points you to in chat.\n"
+        )
+
+    msg_by_id = {m.id: m for m in snapshot_messages}
+    transcript_lines: list[str] = []
+    for msg in unseen_for_prompt:
+        sender_name = PARTICIPANT_META[msg.sender]["name"]
+        prefix = f"[{sender_name}]"
+        if msg.reply_to_id and msg.reply_to_id in msg_by_id:
+            quoted = msg_by_id[msg.reply_to_id]
+            q_name = PARTICIPANT_META[quoted.sender]["name"]
+            q_snippet = quoted.text.replace("\n", " ")[:90]
+            prefix += f' (replying to {q_name}: "{q_snippet}")'
+        transcript_lines.append(f"{prefix}: {msg.text}")
+
+    transcript = "\n".join(transcript_lines) if transcript_lines else "(Continue the group discussion.)"
+
+    safety_note = (
+        " Workspace is in READ-ONLY discussion mode; do not modify files."
+        if room.settings.read_only
+        else " Edit mode is ENABLED; you may create or modify files when requested."
+    )
+
+    if not has_session:
+        header = (
+            f"You are {my_name} ({my_handle}) in a 4-person group chat room named '{room.name}' "
+            f"alongside You (the human user), Antigravity (@agy), Codex (@codex), and OpenCode (@opencode).\n"
+            f"{project_context}{safety_note}\n"
+            "Group chat rules:\n"
+            "- Reply naturally, concisely, and directly like a teammate in a WhatsApp group chat.\n"
+            "- Only tag another AI (@agy, @codex, @opencode, or @all) if you genuinely want a follow-up answer from them.\n"
+            "- Do NOT roleplay or speak on behalf of the other participants.\n\n"
+            "Messages so far:\n"
+        )
+    else:
+        header = (
+            f"[Group Chat Updates for {my_name} ({my_handle})]\n"
+            f"{project_context}{safety_note}\n"
+            "Only tag @agy / @codex / @opencode / @all if you want another follow-up reply.\n\n"
+        )
+
+    return f"{header}{transcript}\n\nRespond as {my_name}:", consumed_ids
+
+
+class ChatOrchestrator:
+    """Coordinates parallel or sequential agent turns and follow-up rounds per room."""
+
+    def __init__(self, adapters: dict[AgentId, AgentAdapter] | None = None) -> None:
+        self.adapters: dict[AgentId, AgentAdapter] = adapters or {
+            "agy": AgyAdapter(),
+            "codex": CodexAdapter(),
+            "opencode": OpenCodeAdapter(),
+        }
+        self._active_tasks: dict[str, asyncio.Task] = {}
+        self._active_procs: dict[str, set[asyncio.subprocess.Process]] = {}
+        self._typing: dict[str, set[AgentId]] = {}
+
+    def is_running(self, room_id: str) -> bool:
+        task = self._active_tasks.get(room_id)
+        return task is not None and not task.done()
+
+    def get_typing(self, room_id: str) -> list[AgentId]:
+        return sorted(self._typing.get(room_id, set()))
+
+    async def stop_room(self, room_id: str) -> bool:
+        """Cancel any active orchestration task and kill its running CLI subprocesses."""
+        task = self._active_tasks.get(room_id)
+        if not task or task.done():
+            return False
+        task.cancel()
+        procs = list(self._active_procs.get(room_id, set()))
+        if procs:
+            from .adapters.base import terminate_process_tree
+
+            await asyncio.gather(*(terminate_process_tree(p) for p in procs), return_exceptions=True)
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        return True
+
+    async def _run_single_agent(
+        self,
+        room: Room,
+        agent_id: AgentId,
+        prompt: str,
+        consumed_ids: list[str],
+        round_index: int,
+        broadcast: BroadcastCallback,
+        save_fn: Callable[[Room], Room],
+        lock: asyncio.Lock,
+    ) -> Message:
+        procs = self._active_procs.setdefault(room.id, set())
+        typing_set = self._typing.setdefault(room.id, set())
+        typing_set.add(agent_id)
+        await broadcast({"type": "typing_update", "room_id": room.id, "agents": sorted(typing_set)})
+
+        adapter = self.adapters[agent_id]
+        session_id = room.session_ids.get(agent_id)
+        extra_dirs = extract_pointed_dirs(room, list(room.messages))
+        turn_kwargs: dict = {
+            "prompt": prompt,
+            "workspace_path": room.settings.workspace_path,
+            "session_id": session_id,
+            "read_only": room.settings.read_only,
+            "timeout_seconds": room.settings.turn_timeout_seconds,
+            "active_procs": procs,
+        }
+        sig_params = inspect.signature(adapter.run_turn).parameters
+        if "restrict_to_workspace" in sig_params:
+            turn_kwargs["restrict_to_workspace"] = room.settings.restrict_to_workspace
+        if "extra_dirs" in sig_params:
+            turn_kwargs["extra_dirs"] = extra_dirs
+        try:
+            result: AdapterResult = await adapter.run_turn(**turn_kwargs)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            result = AdapterResult(text="", session_id=session_id, error=str(exc))
+        finally:
+            typing_set.discard(agent_id)
+            await broadcast({"type": "typing_update", "room_id": room.id, "agents": sorted(typing_set)})
+
+        is_err = bool(result.error)
+        text = f"[Error] {result.error}" if result.error else result.text
+        msg = Message(
+            sender=agent_id,
+            text=text,
+            mentions=parse_mentions(text) if not is_err else [],
+            round_index=round_index,
+            is_error=is_err,
+        )
+
+        async with lock:
+            if result.session_id:
+                room.session_ids[agent_id] = result.session_id
+            room.messages.append(msg)
+            seen = room.seen_msg_ids.setdefault(agent_id, [])
+            seen_set = set(seen)
+            for mid in consumed_ids:
+                if mid not in seen_set:
+                    seen.append(mid)
+                    seen_set.add(mid)
+            if msg.id not in seen_set:
+                seen.append(msg.id)
+            save_fn(room)
+
+        await broadcast({"type": "message_added", "room_id": room.id, "message": msg.model_dump()})
+        return msg
+
+    async def run_rounds(
+        self,
+        room: Room,
+        initial_targets: list[AgentId],
+        broadcast: BroadcastCallback,
+        save_fn: Callable[[Room], Room],
+        lock: asyncio.Lock,
+        allow_followups: bool = True,
+    ) -> None:
+        """Execute round 0 and any @mention follow-up rounds up to `max_followup_rounds`."""
+        targets = initial_targets
+        round_index = 0
+        max_hops = room.settings.max_followup_rounds if allow_followups else 0
+
+        try:
+            while targets:
+                round_messages: list[Message] = []
+                if room.settings.execution_mode == "sequential":
+                    for agent_id in targets:
+                        async with lock:
+                            snapshot = list(room.messages)
+                            seq_prompt, consumed_ids = build_agent_prompt(
+                                room=room,
+                                agent_id=agent_id,
+                                snapshot_messages=snapshot,
+                                has_session=bool(room.session_ids.get(agent_id)),
+                            )
+                        msg = await self._run_single_agent(
+                            room=room,
+                            agent_id=agent_id,
+                            prompt=seq_prompt,
+                            consumed_ids=consumed_ids,
+                            round_index=round_index,
+                            broadcast=broadcast,
+                            save_fn=save_fn,
+                            lock=lock,
+                        )
+                        round_messages.append(msg)
+                else:
+                    async with lock:
+                        snapshot = list(room.messages)
+                        prepared = {
+                            agent_id: build_agent_prompt(
+                                room=room,
+                                agent_id=agent_id,
+                                snapshot_messages=snapshot,
+                                has_session=bool(room.session_ids.get(agent_id)),
+                            )
+                            for agent_id in targets
+                        }
+                    results = await asyncio.gather(
+                        *(
+                            self._run_single_agent(
+                                room=room,
+                                agent_id=agent_id,
+                                prompt=prepared[agent_id][0],
+                                consumed_ids=prepared[agent_id][1],
+                                round_index=round_index,
+                                broadcast=broadcast,
+                                save_fn=save_fn,
+                                lock=lock,
+                            )
+                            for agent_id in targets
+                        ),
+                        return_exceptions=False,
+                    )
+                    round_messages.extend(results)
+
+                if round_index >= max_hops:
+                    break
+                targets = resolve_followup_targets(round_messages)
+                round_index += 1
+        finally:
+            self._typing.pop(room.id, None)
+            self._active_procs.pop(room.id, None)
+            await broadcast({"type": "typing_update", "room_id": room.id, "agents": []})
+            await broadcast({"type": "run_finished", "room_id": room.id})
+
+    def start_background_run(
+        self,
+        room: Room,
+        initial_targets: list[AgentId],
+        broadcast: BroadcastCallback,
+        save_fn: Callable[[Room], Room],
+        lock: asyncio.Lock,
+        allow_followups: bool = True,
+    ) -> asyncio.Task:
+        """Launch orchestration for `room.id` in the background."""
+        task = asyncio.create_task(
+            self.run_rounds(
+                room=room,
+                initial_targets=initial_targets,
+                broadcast=broadcast,
+                save_fn=save_fn,
+                lock=lock,
+                allow_followups=allow_followups,
+            )
+        )
+        self._active_tasks[room.id] = task
+
+        def _cleanup(_: asyncio.Task) -> None:
+            if self._active_tasks.get(room.id) is task:
+                self._active_tasks.pop(room.id, None)
+
+        task.add_done_callback(_cleanup)
+        return task

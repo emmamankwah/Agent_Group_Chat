@@ -1,0 +1,40 @@
+{
+  "id": "agent-integration-20261205-000554",
+  "name": "AgentGroupChat Integration Review",
+  "project_id": "d7f0c7b7f9",
+  "project_name": "C:\\",
+  "created_at": "2026-12-05T00:05:54.7055294Z",
+  "settings": {
+    "workspace_path": "C:\\",
+    "extra_workspace_paths": [],
+    "execution_mode": "parallel",
+    "max_followup_rounds": 2,
+    "read_only": true,
+    "restrict_to_workspace": true,
+    "turn_timeout_seconds": 180
+  },
+  "messages": [
+    {
+      "id": "73244c3d367d",
+      "sender": "user",
+      "text": "@all We have been discussing whether Codex, Antigravity CLI (agy), and OpenCode can collaborate through this AgentGroupChat project. Please inspect its existing adapters and orchestration, then explain what already works, how per-agent sessions and context are maintained, and what is missing for agent-to-agent handoffs. Keep this to a read-only design discussion; do not edit project files.",
+      "timestamp": "2026-12-05T00:05:54.7055294Z",
+      "reply_to_id": null,
+      "mentions": [
+        "all"
+      ],
+      "round_index": 0,
+      "is_error": false
+    }
+  ],
+  "session_ids": {
+    "agy": null,
+    "codex": null,
+    "opencode": null
+  },
+  "seen_msg_ids": {
+    "agy": [],
+    "codex": [],
+    "opencode": []
+  }
+}
