@@ -6,152 +6,261 @@
   <title>AgentGroupChat — 4-Way AI Group Chat</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="history-collapsed">
   <div class="app-shell">
     <!-- Left Sidebar -->
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div class="brand">
+        <button id="brandHomeBtn" class="brand brand-btn" type="button" title="Return to home">
           <div class="brand-avatar">4W</div>
-          <div>
+          <div class="brand-copy">
             <div class="brand-title">AgentGroupChat</div>
-            <div class="brand-subtitle">You · Antigravity · Codex · OpenCode</div>
+            <div class="brand-subtitle">4-Way AI Workspace</div>
           </div>
-        </div>
-        <button id="newRoomBtn" class="icon-btn" title="New Session">+</button>
+        </button>
+        <button id="newRoomBtn" class="btn-new-session" type="button" title="Start a new session">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+          <span>New</span>
+        </button>
       </div>
 
-      <div class="participants-strip">
+      <div class="participants-strip" aria-label="Chat participants">
         <span class="pill pill-user">You</span>
-        <span class="pill pill-agy">@agy</span>
-        <span class="pill pill-codex">@codex</span>
-        <span class="pill pill-opencode">@opencode</span>
+        <button class="pill pill-btn pill-agy" type="button" data-mention="@agy" title="Click to mention @agy in chat">@agy</button>
+        <button class="pill pill-btn pill-codex" type="button" data-mention="@codex" title="Click to mention @codex in chat">@codex</button>
+        <button class="pill pill-btn pill-opencode" type="button" data-mention="@opencode" title="Click to mention @opencode in chat">@opencode</button>
       </div>
 
       <section class="project-section">
         <div class="section-heading">
-          <span>Projects</span>
-          <button id="addProjectBtn" class="section-action" title="Add a workspace project">+ Add</button>
+          <span class="section-heading-label">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            </svg>
+            Session Folders
+          </span>
+          <button id="addProjectBtn" class="section-action" type="button" title="Add a workspace folder">+ Folder</button>
         </div>
-        <div class="section-hint">New sessions use the selected project.</div>
+        <div class="section-hint">Click a folder to open its conversations.</div>
         <div id="projectList" class="project-list"></div>
       </section>
 
-      <div class="sidebar-footer">
-        <div class="global-access-card">
-          <label class="checkbox-field global-access-toggle">
-            <input id="globalAccessCheckbox" type="checkbox" checked />
-            <span>Global access (all folders &amp; edits across all rooms)</span>
-          </label>
-          <span id="globalAccessStatus" class="field-hint">Enabled for all rooms and new sessions.</span>
-        </div>
-        <div class="settings-title">Session Settings</div>
-        <div class="permission-control">
-          <div class="permission-heading">Agent File Permissions</div>
-          <div class="permission-segmented" role="group" aria-label="Agent file permissions">
-            <button id="readOnlyModeBtn" class="permission-option" type="button" data-mode="readonly" aria-pressed="false">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="11" width="16" height="9" rx="2"></rect>
-                <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
-              </svg>
-              <span>Read Only</span>
-            </button>
-            <button id="readWriteModeBtn" class="permission-option active" type="button" data-mode="readwrite" aria-pressed="true">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 20h9"></path>
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
-              </svg>
-              <span>Read &amp; Write</span>
-            </button>
+      <div id="sidebarDock" class="sidebar-dock">
+        <!-- Active Session Quick Controls (only shown when a conversation is open) -->
+        <div id="sessionQuickBar" class="session-quick-bar hidden">
+          <div class="permission-control">
+            <div class="permission-top-row">
+              <span class="permission-heading">File Permissions</span>
+              <span id="permissionModeChip" class="permission-chip chip-write">Read &amp; Write</span>
+            </div>
+            <div class="permission-segmented" role="group" aria-label="Agent file permissions">
+              <button id="readOnlyModeBtn" class="permission-option" type="button" data-mode="readonly" aria-pressed="false">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="11" width="16" height="9" rx="2"></rect>
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                </svg>
+                <span>Read Only</span>
+              </button>
+              <button id="readWriteModeBtn" class="permission-option active" type="button" data-mode="readwrite" aria-pressed="true">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
+                </svg>
+                <span>Read &amp; Write</span>
+              </button>
+            </div>
+            <span id="permissionHint" class="field-hint">Agents can read, edit, and create files.</span>
           </div>
-          <span id="permissionHint" class="field-hint">Read &amp; Write: agents can read, edit, and create files.</span>
+
+          <button id="settingsToggleBtn" class="dock-accordion-btn" type="button" aria-expanded="false" aria-controls="sessionSettingsDrawer">
+            <span class="dock-accordion-left">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              <span>Session Settings</span>
+              <span id="settingsDirtyDot" class="dirty-dot hidden" title="Unsaved changes"></span>
+            </span>
+            <span class="dock-accordion-right">
+              <span id="settingsSummaryBadge" class="dock-summary-badge">Parallel · 2 hops</span>
+              <svg class="accordion-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6"></path>
+              </svg>
+            </span>
+          </button>
+
+          <div id="sessionSettingsDrawer" class="dock-drawer hidden">
+            <div class="workspace-context">
+              <span class="workspace-context-label">Primary Workspace</span>
+              <strong id="roomProjectName">No project selected</strong>
+              <input id="workspacePathInput" type="text" placeholder="C:\Projects\MyApp" />
+              <label class="field">
+                <span>Extra Folders (one per line, optional)</span>
+                <textarea id="extraPathsInput" rows="2" placeholder="C:\Users\...\other-folder"></textarea>
+              </label>
+              <span class="field-hint">When unrestricted, agents can also access folders you reference in chat.</span>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>Turn mode</span>
+                <select id="execModeSelect">
+                  <option value="parallel">Parallel</option>
+                  <option value="sequential">Sequential</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Follow-up hops</span>
+                <select id="followupsSelect">
+                  <option value="0">0 (Off)</option>
+                  <option value="1">1 round</option>
+                  <option value="2" selected>2 rounds</option>
+                  <option value="3">3 rounds</option>
+                  <option value="4">4 rounds</option>
+                  <option value="5">5 rounds</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="checkbox-field">
+              <input id="restrictWorkspaceCheckbox" type="checkbox" />
+              <span>Restrict agents to workspace folder only</span>
+            </label>
+
+            <div class="settings-actions">
+              <button id="saveSettingsBtn" class="btn btn-primary" type="button">Save Settings</button>
+              <button id="resetSessionsBtn" class="btn btn-secondary" type="button" title="Reset agent CLI sessions">Reset CLI</button>
+              <button id="clearChatBtn" class="btn btn-danger" type="button" title="Clear all messages">Clear</button>
+            </div>
+          </div>
         </div>
-        <div class="workspace-context">
-          <span class="workspace-context-label">Primary Workspace</span>
-          <strong id="roomProjectName">No project selected</strong>
-          <input id="workspacePathInput" type="text" placeholder="C:\Projects\MyApp" />
-          <label class="field">
-            <span>Extra Folders (one per line, optional)</span>
-            <textarea id="extraPathsInput" rows="2" placeholder="C:\Users\...\other-folder"></textarea>
-          </label>
-          <span class="field-hint">When unrestricted, agents can also access any folder you point them to in chat.</span>
-        </div>
-        <div class="field-row">
-          <label class="field">
-            <span>Turn mode</span>
-            <select id="execModeSelect">
-              <option value="parallel">Parallel</option>
-              <option value="sequential">Sequential</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Follow-up hops</span>
-            <select id="followupsSelect">
-              <option value="0">0 (Off)</option>
-              <option value="1">1 round</option>
-              <option value="2" selected>2 rounds</option>
-              <option value="3">3 rounds</option>
-              <option value="4">4 rounds</option>
-              <option value="5">5 rounds</option>
-            </select>
-          </label>
-        </div>
-        <label class="checkbox-field">
-          <input id="restrictWorkspaceCheckbox" type="checkbox" />
-          <span>Restrict agents to workspace folder only</span>
-        </label>
-        <div class="settings-actions">
-          <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
-          <button id="resetSessionsBtn" class="btn btn-secondary" title="Reset agent CLI sessions">Reset Sessions</button>
-          <button id="clearChatBtn" class="btn btn-danger" title="Clear all messages">Clear</button>
+
+        <!-- Compact Global Defaults Accordion (always neatly tucked at bottom) -->
+        <div class="global-dock-wrap">
+          <button id="globalSettingsToggleBtn" class="dock-accordion-btn dock-accordion-subtle" type="button" aria-expanded="false" aria-controls="globalSettingsDrawer">
+            <span class="dock-accordion-left">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"></path>
+              </svg>
+              <span>Global Defaults</span>
+            </span>
+            <span class="dock-accordion-right">
+              <span id="globalAccessPill" class="dock-summary-badge">Unrestricted</span>
+              <svg class="accordion-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9l6 6 6-6"></path>
+              </svg>
+            </span>
+          </button>
+
+          <div id="globalSettingsDrawer" class="dock-drawer hidden">
+            <div class="global-access-card">
+              <label class="checkbox-field global-access-toggle">
+                <input id="globalAccessCheckbox" type="checkbox" checked />
+                <span>Global access (all folders &amp; edits across all rooms)</span>
+              </label>
+              <span id="globalAccessStatus" class="field-hint">Enabled for all rooms and new sessions.</span>
+            </div>
+          </div>
         </div>
       </div>
     </aside>
 
-    <!-- Main WhatsApp Chat Area -->
+    <!-- Main Chat Area -->
     <main class="chat-pane">
       <header class="chat-header">
         <div class="chat-header-left">
-          <button id="sidebarToggle" class="mobile-menu-btn" title="Toggle sidebar" aria-label="Toggle sidebar">
+          <button id="sidebarToggle" class="mobile-menu-btn" type="button" title="Open session folders" aria-label="Open session folders">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M4 7h16M4 12h16M4 17h16"></path>
             </svg>
           </button>
           <div class="group-avatar" id="roomAvatar">4W</div>
-          <div>
-            <div class="chat-title" id="roomTitle">New chat</div>
+          <div class="chat-header-meta">
+            <div class="chat-title-row">
+              <div class="chat-title" id="roomTitle">AgentGroupChat</div>
+              <button id="renameRoomBtn" class="inline-icon-btn hidden" type="button" title="Rename session" aria-label="Rename session">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
+                </svg>
+              </button>
+            </div>
             <div class="chat-subtitle project-context-line" id="roomProjectContext"></div>
-            <div class="chat-subtitle" id="typingSubtitle">Select a conversation or start a new session</div>
+            <div class="chat-subtitle" id="typingSubtitle">Choose a session folder on the left to open a chat</div>
           </div>
         </div>
         <div class="chat-header-actions">
+          <span id="connectionBadge" class="status-badge badge-warn hidden">Reconnecting...</span>
           <span id="modeBadge" class="status-badge hidden">Read &amp; Write · Parallel</span>
-          <button id="historyToggle" class="header-icon-btn" title="Toggle chat history" aria-label="Toggle chat history" aria-expanded="true">
+          <button id="discussBtn" class="btn btn-secondary hidden" type="button" title="Let the 3 AIs reply one more round">Discuss (+1)</button>
+          <button id="stopBtn" class="btn btn-danger hidden" type="button">Stop</button>
+          <button id="historyToggle" class="header-icon-btn" type="button" title="Toggle chat history" aria-label="Toggle chat history" aria-expanded="false">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
             </svg>
           </button>
-          <button id="discussBtn" class="btn btn-secondary hidden" title="Let the 3 AIs reply one more round">Discuss (+1)</button>
-          <button id="stopBtn" class="btn btn-danger hidden">Stop</button>
         </div>
       </header>
 
-      <div id="messagesContainer" class="messages-container">
-        <div class="empty-state" id="noSessionState">
-          <div class="empty-card no-session-card">
-            <div class="landing-logo">4W</div>
-            <h3>Start or open a conversation</h3>
-            <p>Select a session from <strong>Chat History</strong> on the right, or create a new session with <strong>+</strong> in the sidebar.</p>
-            <p class="hint">Agents available: <code>@agy</code>, <code>@codex</code>, <code>@opencode</code></p>
+      <div class="messages-stage">
+        <div id="messagesContainer" class="messages-container">
+          <!-- Default Launch Landing Screen (no chat/conversation shown) -->
+          <div class="empty-state" id="noSessionState">
+            <div class="empty-card no-session-card">
+              <div class="landing-logo">4W</div>
+              <h3>Select a session folder to begin</h3>
+              <p>Click any <strong>Session Folder</strong> in the left panel to open its conversations and start collaborating with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong>.</p>
+              <div id="landingFolders" class="landing-folders"></div>
+              <div class="landing-actions">
+                <button id="landingNewRoomBtn" class="btn btn-primary" type="button">+ New Session</button>
+                <button id="landingAddFolderBtn" class="btn btn-secondary" type="button">+ Add Folder</button>
+                <button id="landingOpenFoldersBtn" class="btn btn-secondary mobile-only-btn" type="button">Browse Folders</button>
+              </div>
+              <p class="hint">Agents ready: <code>@agy</code> · <code>@codex</code> · <code>@opencode</code></p>
+            </div>
+          </div>
+
+          <!-- Selected Folder With No Sessions Yet -->
+          <div class="empty-state hidden" id="emptyFolderState">
+            <div class="empty-card no-session-card">
+              <div class="landing-folder-badge">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                </svg>
+              </div>
+              <h3 id="emptyFolderTitle">No conversations yet</h3>
+              <p id="emptyFolderPath" class="empty-folder-path"></p>
+              <p>Start a new group chat session in this workspace folder.</p>
+              <div class="landing-actions">
+                <button id="emptyFolderNewSessionBtn" class="btn btn-primary" type="button">+ New Session in Folder</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Open Session With Zero Messages -->
+          <div class="empty-state hidden" id="emptyState">
+            <div class="empty-card">
+              <h3>Ready to collaborate</h3>
+              <p>Send a message to chat with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong> together in this workspace.</p>
+              <div id="quickPrompts" class="quick-prompts">
+                <button class="quick-prompt-chip" type="button" data-prompt="Summarize this project structure and key files.">Summarize project</button>
+                <button class="quick-prompt-chip" type="button" data-prompt="@all Review the current codebase and suggest the top 3 improvements.">Code review (@all)</button>
+                <button class="quick-prompt-chip" type="button" data-prompt="@codex Check for bugs or edge cases in the latest changes.">Find bugs (@codex)</button>
+              </div>
+              <p class="hint">Tip: Type <code>@</code> to target a specific agent, or send without a mention to ask everyone.</p>
+            </div>
           </div>
         </div>
-        <div class="empty-state hidden" id="emptyState">
-          <div class="empty-card">
-            <h3>Welcome to your 4-way AI WhatsApp Group</h3>
-            <p>Send any message to chat with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong> together.</p>
-            <p class="hint">Tip: Type <code>@</code> to target a specific agent (e.g. <code>@codex</code>, <code>@opencode</code>, <code>@agy</code>) or send without a mention to ask everyone in parallel.</p>
-          </div>
-        </div>
+
+        <button id="scrollBottomBtn" class="scroll-bottom-btn hidden" type="button" title="Jump to latest messages">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M5 12l7 7 7-7"></path>
+          </svg>
+          <span>Latest</span>
+        </button>
       </div>
 
       <!-- Reply-to Banner -->
@@ -161,20 +270,20 @@
           <div class="reply-banner-sender" id="replyBannerSender"></div>
           <div class="reply-banner-text" id="replyBannerText"></div>
         </div>
-        <button id="cancelReplyBtn" class="icon-btn" title="Cancel reply">✕</button>
+        <button id="cancelReplyBtn" class="icon-btn" type="button" title="Cancel reply" aria-label="Cancel reply">✕</button>
       </div>
 
       <!-- Composer -->
       <footer id="composerWrap" class="composer-wrap hidden">
-        <div id="mentionPopup" class="mention-popup hidden"></div>
+        <div id="mentionPopup" class="mention-popup hidden" role="listbox" aria-label="Mention suggestions"></div>
         <div class="composer">
           <textarea
             id="messageInput"
             rows="1"
             placeholder="Message @all, @agy, @codex, or @opencode... (Enter to send, Shift+Enter for newline)"
           ></textarea>
-          <button id="sendBtn" class="send-btn" title="Send message">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+          <button id="sendBtn" class="send-btn" type="button" title="Send message" aria-label="Send message">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
               <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
             </svg>
           </button>
@@ -183,24 +292,38 @@
     </main>
 
     <!-- Right Chat History Panel -->
-    <aside class="history-panel" id="historyPanel">
+    <aside class="history-panel" id="historyPanel" aria-label="Chat History">
       <div class="history-header">
-        <div>
-          <div class="history-title">Chat History</div>
-          <div class="history-subtitle">Conversations by workspace</div>
+        <div class="history-header-copy">
+          <div class="history-title" id="historyTitle">Conversations</div>
+          <div class="history-subtitle" id="historySubtitle">Select a folder on the left</div>
         </div>
-        <button id="historyCloseBtn" class="icon-btn history-close-btn" title="Close chat history" aria-label="Close chat history">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M6 6l12 12M18 6L6 18"></path>
-          </svg>
-        </button>
+        <div class="history-header-actions">
+          <button id="historyNewSessionBtn" class="icon-btn" type="button" title="New session in this folder" aria-label="New session">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+          </button>
+          <button id="historyCloseBtn" class="icon-btn" type="button" title="Hide chat history" aria-label="Hide chat history">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M6 6l12 12M18 6L6 18"></path>
+            </svg>
+          </button>
+        </div>
       </div>
+
+      <div id="historyScopeBar" class="history-scope-bar hidden">
+        <button id="historyScopeFolderBtn" class="scope-pill active" type="button">Folder</button>
+        <button id="historyScopeAllBtn" class="scope-pill" type="button">All Folders</button>
+      </div>
+
       <div class="history-search">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"></circle>
           <path d="M20 20l-3.5-3.5"></path>
         </svg>
         <input id="historySearch" type="text" placeholder="Search conversations..." aria-label="Search conversations" />
+        <button id="historySearchClear" class="search-clear-btn hidden" type="button" title="Clear search" aria-label="Clear search">✕</button>
       </div>
       <div id="historyList" class="history-list"></div>
     </aside>
@@ -210,44 +333,65 @@
   <div id="historyOverlay" class="history-overlay"></div>
 
   <!-- New Session Modal -->
-  <div id="newRoomModal" class="modal hidden">
-    <div class="modal-card">
-      <h3>New Session</h3>
+  <div id="newRoomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="newRoomModalTitle">
+    <form id="newRoomForm" class="modal-card" novalidate>
+      <h3 id="newRoomModalTitle">New Session</h3>
       <label class="field">
         <span>Session Name</span>
-        <input id="newRoomName" type="text" placeholder="e.g. Backend Architecture" />
+        <input id="newRoomName" type="text" placeholder="e.g. Backend Architecture" autocomplete="off" />
       </label>
       <label class="field">
-        <span>Project Workspace</span>
+        <span>Session Folder</span>
         <select id="newRoomProject"></select>
       </label>
-      <p class="field-hint">Choose a starting project folder. You can change folders or point agents to other folders later in Session Settings.</p>
+      <div id="newRoomError" class="form-error hidden"></div>
+      <p class="field-hint">Choose a workspace folder for this conversation. You can add extra folders later in Session Settings.</p>
       <div class="modal-actions">
-        <button id="cancelModalBtn" class="btn btn-secondary">Cancel</button>
-        <button id="createRoomConfirmBtn" class="btn btn-primary">Create Session</button>
+        <button id="cancelModalBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="createRoomConfirmBtn" class="btn btn-primary" type="submit">Create Session</button>
       </div>
-    </div>
+    </form>
   </div>
 
-  <!-- Add Project Modal -->
-  <div id="newProjectModal" class="modal hidden">
-    <div class="modal-card">
-      <h3>Add Project</h3>
+  <!-- Add Project Folder Modal -->
+  <div id="newProjectModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="newProjectModalTitle">
+    <form id="newProjectForm" class="modal-card" novalidate>
+      <h3 id="newProjectModalTitle">Add Session Folder</h3>
       <label class="field">
-        <span>Project Name</span>
-        <input id="newProjectName" type="text" placeholder="e.g. My Project" />
+        <span>Folder Name</span>
+        <input id="newProjectName" type="text" placeholder="e.g. My Project" autocomplete="off" />
       </label>
       <label class="field">
         <span>Workspace Folder (absolute path)</span>
-        <input id="newProjectWorkspace" type="text" placeholder="C:\Projects\MyApp" />
+        <input id="newProjectWorkspace" type="text" placeholder="C:\Projects\MyApp" autocomplete="off" />
       </label>
-      <p class="field-hint">Choose the project root folder. Agents will run in this folder for every session assigned to it.</p>
+      <div id="newProjectError" class="form-error hidden"></div>
+      <p class="field-hint">Choose the project root folder. Agents will run in this folder for every session created under it.</p>
       <div class="modal-actions">
-        <button id="cancelProjectBtn" class="btn btn-secondary">Cancel</button>
-        <button id="createProjectBtn" class="btn btn-primary">Add Project</button>
+        <button id="cancelProjectBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="createProjectBtn" class="btn btn-primary" type="submit">Add Folder</button>
       </div>
-    </div>
+    </form>
   </div>
+
+  <!-- Rename Session Modal -->
+  <div id="renameRoomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="renameRoomModalTitle">
+    <form id="renameRoomForm" class="modal-card" novalidate>
+      <h3 id="renameRoomModalTitle">Rename Session</h3>
+      <label class="field">
+        <span>Session Name</span>
+        <input id="renameRoomInput" type="text" placeholder="Session name" autocomplete="off" />
+      </label>
+      <div id="renameRoomError" class="form-error hidden"></div>
+      <div class="modal-actions">
+        <button id="cancelRenameBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="confirmRenameBtn" class="btn btn-primary" type="submit">Save Name</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="/static/app.js"></script>
 </body>
