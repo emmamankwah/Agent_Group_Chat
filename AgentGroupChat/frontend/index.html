@@ -3,71 +3,409 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgentGroupChat — 4-Way AI Group Chat</title>
+  <title>AgentGroupChat — WhatsApp 4-Way AI Group Chat</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body class="history-collapsed">
-  <div class="app-shell">
-    <!-- Left Sidebar -->
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <button id="brandHomeBtn" class="brand brand-btn" type="button" title="Return to home">
-          <div class="brand-avatar">4W</div>
-          <div class="brand-copy">
-            <div class="brand-title">AgentGroupChat</div>
-            <div class="brand-subtitle">
-              <span class="online-dot"></span>
-              <span>3 Agents Online</span>
+<body class="right-collapsed">
+  <div class="wa-app">
+    <!-- Far-Left WhatsApp Navigation Rail -->
+    <nav class="wa-rail" aria-label="Primary navigation">
+      <div class="wa-rail-top">
+        <button id="railFoldersBtn" class="rail-btn active" type="button" title="Session Folders" aria-label="Session Folders">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span id="railRoomBadge" class="rail-badge hidden">0</span>
+        </button>
+        <button id="railHomeBtn" class="rail-btn" type="button" title="Home / Close Chat" aria-label="Home">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5"></path>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="wa-rail-bottom">
+        <button id="railSettingsBtn" class="rail-btn" type="button" title="Global Settings" aria-label="Global Settings">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+        <div class="rail-user-avatar" title="You (AgentGroupChat)">You</div>
+      </div>
+    </nav>
+
+    <!-- Left WhatsApp Pane (Session Folders + Slide-over Settings) -->
+    <aside class="wa-sidebar" id="waSidebar">
+      <!-- Primary Folders List View -->
+      <div id="leftFoldersView" class="wa-left-view">
+        <header class="wa-left-header">
+          <div class="wa-left-title-wrap">
+            <h1 class="wa-left-title">Chats</h1>
+            <span class="wa-brand-pill">AgentGroupChat</span>
+          </div>
+          <div class="wa-header-icons">
+            <button id="addProjectBtn" class="wa-icon-btn" type="button" title="Add session folder" aria-label="Add session folder">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                <path d="M12 11v6M9 14h6"></path>
+              </svg>
+            </button>
+            <button id="newRoomBtn" class="wa-icon-btn" type="button" title="New group chat session" aria-label="New session">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4z"></path>
+              </svg>
+            </button>
+            <button id="leftSettingsBtn" class="wa-icon-btn mobile-settings-btn" type="button" title="Global Settings" aria-label="Global Settings">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="5" r="1.5"></circle>
+                <circle cx="12" cy="12" r="1.5"></circle>
+                <circle cx="12" cy="19" r="1.5"></circle>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="wa-search-bar">
+          <div class="wa-search-box">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <input id="folderSearchInput" type="text" placeholder="Search session folders" aria-label="Search session folders" />
+            <button id="folderSearchClear" class="wa-search-clear hidden" type="button" aria-label="Clear search">✕</button>
+          </div>
+        </div>
+
+        <div class="wa-filter-chips" role="tablist" aria-label="Folder filters">
+          <button class="wa-filter-chip active" type="button" data-folder-filter="all" aria-selected="true">All Folders</button>
+          <button class="wa-filter-chip" type="button" data-folder-filter="active" aria-selected="false">With Chats</button>
+          <button class="wa-filter-chip" type="button" data-folder-filter="running" aria-selected="false">Live</button>
+        </div>
+
+        <div class="wa-section-subbar">
+          <span>Session Folders</span>
+          <span id="folderCountLabel" class="wa-section-count">0 folders</span>
+        </div>
+
+        <div id="projectList" class="wa-chat-list" role="list"></div>
+      </div>
+
+      <!-- Slide-over WhatsApp Settings View (Global Access & Agents) -->
+      <div id="leftSettingsView" class="wa-left-view wa-settings-overlay hidden">
+        <header class="wa-sub-header">
+          <button id="closeLeftSettingsBtn" class="wa-icon-btn" type="button" title="Back to folders" aria-label="Back to folders">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 12H5M12 19l-7-7 7-7"></path>
+            </svg>
+          </button>
+          <h2>Settings</h2>
+        </header>
+
+        <div class="wa-settings-body">
+          <div class="wa-profile-row">
+            <div class="wa-profile-avatar">4W</div>
+            <div>
+              <div class="wa-profile-name">AgentGroupChat</div>
+              <div class="wa-profile-about">You · Antigravity · Codex · OpenCode</div>
             </div>
           </div>
-        </button>
-        <button id="newRoomBtn" class="btn-new-session" type="button" title="Start a new session">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <path d="M12 5v14M5 12h14"></path>
-          </svg>
-          <span>New</span>
-        </button>
-      </div>
 
-      <div class="participants-strip" aria-label="Online agents">
-        <button class="pill pill-btn pill-all" type="button" data-mention="@all" title="Mention all 3 AI agents">@all</button>
-        <button class="pill pill-btn pill-agy" type="button" data-agent="agy" data-mention="@agy" title="Click to mention @agy">@agy</button>
-        <button class="pill pill-btn pill-codex" type="button" data-agent="codex" data-mention="@codex" title="Click to mention @codex">@codex</button>
-        <button class="pill pill-btn pill-opencode" type="button" data-agent="opencode" data-mention="@opencode" title="Click to mention @opencode">@opencode</button>
-      </div>
+          <div class="wa-settings-group">
+            <div class="wa-settings-group-title">Global Access Defaults</div>
+            <label class="wa-switch-row">
+              <div class="wa-switch-copy">
+                <strong>Unrestricted folders &amp; edits</strong>
+                <span id="globalAccessStatus">Enabled for all rooms and new sessions.</span>
+              </div>
+              <span class="wa-toggle">
+                <input id="globalAccessCheckbox" type="checkbox" checked />
+                <span class="wa-toggle-slider"></span>
+              </span>
+            </label>
+          </div>
 
-      <section class="project-section">
-        <div class="section-heading">
-          <span class="section-heading-label">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-            </svg>
-            Session Folders
-          </span>
-          <button id="addProjectBtn" class="section-action" type="button" title="Add a workspace folder">+ Folder</button>
+          <div class="wa-settings-group">
+            <div class="wa-settings-group-title">AI Agents Connected</div>
+            <div class="wa-agent-roster-item">
+              <span class="wa-agent-dot mini-agy">AG</span>
+              <div class="wa-agent-roster-copy">
+                <strong>Antigravity</strong>
+                <span>@agy · Ready</span>
+              </div>
+              <span class="online-dot"></span>
+            </div>
+            <div class="wa-agent-roster-item">
+              <span class="wa-agent-dot mini-codex">CX</span>
+              <div class="wa-agent-roster-copy">
+                <strong>Codex</strong>
+                <span>@codex · Ready</span>
+              </div>
+              <span class="online-dot"></span>
+            </div>
+            <div class="wa-agent-roster-item">
+              <span class="wa-agent-dot mini-opencode">OC</span>
+              <div class="wa-agent-roster-copy">
+                <strong>OpenCode</strong>
+                <span>@opencode · Ready</span>
+              </div>
+              <span class="online-dot"></span>
+            </div>
+          </div>
         </div>
-        <div class="section-hint">Select a folder to open its group chats.</div>
-        <div id="projectList" class="project-list"></div>
+      </div>
+    </aside>
+
+    <!-- Main WhatsApp Chat Area -->
+    <main class="wa-main">
+      <!-- Authentic WhatsApp Welcome Screen (Shown on Launch — No Chat Visible) -->
+      <section id="noSessionState" class="wa-welcome-screen">
+        <div class="wa-welcome-inner">
+          <div class="wa-welcome-graphic" aria-hidden="true">
+            <div class="wa-welcome-ring">
+              <div class="wa-welcome-logo">4W</div>
+            </div>
+            <div class="wa-welcome-trio">
+              <span class="trio-badge mini-agy">AG</span>
+              <span class="trio-badge mini-codex">CX</span>
+              <span class="trio-badge mini-opencode">OC</span>
+            </div>
+          </div>
+          <h2>AgentGroupChat</h2>
+          <p class="wa-welcome-desc">
+            Select a <strong>Session Folder</strong> on the left panel to open your 4-way group chats with Antigravity, Codex, and OpenCode.
+          </p>
+          <div id="landingFolders" class="wa-welcome-folders"></div>
+          <div class="wa-welcome-actions">
+            <button id="landingNewRoomBtn" class="btn btn-primary" type="button">New Group Chat</button>
+            <button id="landingAddFolderBtn" class="btn btn-secondary" type="button">Add Session Folder</button>
+            <button id="landingOpenFoldersBtn" class="btn btn-secondary mobile-only-btn" type="button">Open Folders</button>
+          </div>
+        </div>
+        <div class="wa-welcome-footer">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="9" rx="2"></rect>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+          </svg>
+          <span>Local workspace group chat · You, @agy, @codex, @opencode</span>
+        </div>
       </section>
 
-      <div id="sidebarDock" class="sidebar-dock">
-        <!-- Active Session Quick Controls (only shown when a conversation is open) -->
-        <div id="sessionQuickBar" class="session-quick-bar hidden">
-          <div class="permission-control">
-            <div class="permission-top-row">
-              <span class="permission-heading">File Permissions</span>
+      <!-- Active Folder / Conversation Shell (Hidden on Launch until a Folder is Clicked) -->
+      <section id="activeChatShell" class="wa-chat-shell hidden">
+        <header class="wa-chat-header">
+          <div class="wa-chat-header-left">
+            <button id="sidebarToggle" class="wa-icon-btn mobile-menu-btn" type="button" title="Back to folders" aria-label="Open session folders">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 12H5M12 19l-7-7 7-7"></path>
+              </svg>
+            </button>
+            <button id="chatHeaderProfileBtn" class="wa-chat-profile-btn" type="button" title="Open Group Info">
+              <div class="wa-group-avatar" id="roomAvatar">4W</div>
+              <div class="wa-chat-header-meta">
+                <div class="wa-chat-title-row">
+                  <span class="wa-chat-title" id="roomTitle">Group Chat</span>
+                </div>
+                <div class="wa-chat-subtitle" id="typingSubtitle">You, Antigravity, Codex, OpenCode</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="wa-chat-header-actions">
+            <span id="connectionBadge" class="wa-pill-badge badge-warn hidden">Reconnecting...</span>
+            <button id="headerPermPill" class="wa-pill-badge wa-perm-pill hidden" type="button" title="Click to toggle Read Only / Read & Write">
+              <span class="perm-dot"></span>
+              <span id="headerPermText">Read &amp; Write</span>
+            </button>
+            <button id="discussBtn" class="wa-action-pill hidden" type="button" title="Let all 3 AIs reply one more round">Discuss +1</button>
+            <button id="stopBtn" class="wa-action-pill wa-action-danger hidden" type="button">Stop</button>
+            <button id="historyToggle" class="wa-icon-btn" type="button" title="Folder conversations" aria-label="Toggle folder conversations" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+            </button>
+            <button id="groupInfoToggle" class="wa-icon-btn" type="button" title="Group info & settings" aria-label="Open group info" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="5" r="1.4"></circle>
+                <circle cx="12" cy="12" r="1.4"></circle>
+                <circle cx="12" cy="19" r="1.4"></circle>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="wa-messages-stage">
+          <div id="messagesContainer" class="wa-messages-container">
+            <!-- Selected Folder With No Sessions Yet -->
+            <div class="wa-empty-state hidden" id="emptyFolderState">
+              <div class="wa-empty-card">
+                <div class="wa-empty-icon">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                  </svg>
+                </div>
+                <h3 id="emptyFolderTitle">No chats in this folder</h3>
+                <p id="emptyFolderPath" class="empty-folder-path"></p>
+                <p>Create a new WhatsApp-style AI group chat in this workspace.</p>
+                <div class="wa-welcome-actions">
+                  <button id="emptyFolderNewSessionBtn" class="btn btn-primary" type="button">+ New Group Chat</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Open Session With Zero Messages -->
+            <div class="wa-empty-state hidden" id="emptyState">
+              <div class="wa-system-banner">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="11" width="16" height="9" rx="2"></rect>
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                </svg>
+                <span>You created this group with Antigravity, Codex, and OpenCode. Type <code>@</code> to mention a specific agent or message everyone.</span>
+              </div>
+              <div class="quick-prompts">
+                <button class="quick-prompt-chip" type="button" data-prompt="Summarize this project structure and key files.">Summarize project</button>
+                <button class="quick-prompt-chip" type="button" data-prompt="@all Review the current codebase and suggest the top 3 improvements.">Code review (@all)</button>
+                <button class="quick-prompt-chip" type="button" data-prompt="@codex Check for bugs or edge cases in the latest changes.">Find bugs (@codex)</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="scrollBottomBtn" class="wa-scroll-bottom hidden" type="button" title="Scroll to bottom" aria-label="Scroll to bottom">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9l6 6 6-6"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Reply-to Banner (WhatsApp Style) -->
+        <div id="replyBanner" class="wa-reply-banner hidden">
+          <div class="wa-reply-card">
+            <div class="wa-reply-bar" id="replyBannerBar"></div>
+            <div class="wa-reply-content">
+              <div class="wa-reply-sender" id="replyBannerSender"></div>
+              <div class="wa-reply-text" id="replyBannerText"></div>
+            </div>
+          </div>
+          <button id="cancelReplyBtn" class="wa-icon-btn" type="button" title="Cancel reply" aria-label="Cancel reply">✕</button>
+        </div>
+
+        <!-- WhatsApp Bottom Composer Bar -->
+        <footer id="composerWrap" class="wa-composer-wrap hidden">
+          <div id="mentionPopup" class="mention-popup hidden" role="listbox" aria-label="Mention suggestions"></div>
+
+          <div id="composerMentionBar" class="wa-mention-bar hidden">
+            <button class="wa-mention-chip chip-all" type="button" data-mention="@all">@all</button>
+            <button class="wa-mention-chip chip-agy" type="button" data-mention="@agy">@agy · Antigravity</button>
+            <button class="wa-mention-chip chip-codex" type="button" data-mention="@codex">@codex · Codex</button>
+            <button class="wa-mention-chip chip-opencode" type="button" data-mention="@opencode">@opencode · OpenCode</button>
+          </div>
+
+          <div class="wa-composer">
+            <button id="mentionToggleBtn" class="wa-icon-btn" type="button" title="Tag an AI agent (@)" aria-label="Tag an AI agent" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"></path>
+              </svg>
+            </button>
+            <textarea
+              id="messageInput"
+              rows="1"
+              placeholder="Type a message"
+            ></textarea>
+            <button id="sendBtn" class="wa-send-btn" type="button" title="Send" aria-label="Send message">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+              </svg>
+            </button>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <!-- Right WhatsApp Drawer (Folder Chats + Group Info) -->
+    <aside class="wa-right-drawer" id="rightDrawer" aria-label="Folder Chats and Group Info">
+      <header class="wa-right-header">
+        <div class="wa-right-header-left">
+          <button id="rightDrawerCloseBtn" class="wa-icon-btn" type="button" title="Close" aria-label="Close panel">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+          <span id="rightDrawerTitle" class="wa-right-title">Folder Chats</span>
+        </div>
+        <button id="historyNewSessionBtn" class="wa-icon-btn" type="button" title="New chat in this folder" aria-label="New chat in this folder">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+        </button>
+      </header>
+
+      <div class="wa-drawer-tabs" role="tablist">
+        <button id="tabChatsBtn" class="wa-drawer-tab active" type="button" role="tab" aria-selected="true">Chats</button>
+        <button id="tabInfoBtn" class="wa-drawer-tab" type="button" role="tab" aria-selected="false">Group Info</button>
+      </div>
+
+      <!-- Tab 1: Folder Conversations -->
+      <div id="rightChatsTab" class="wa-drawer-body">
+        <div id="historyScopeBar" class="wa-scope-bar hidden">
+          <button id="historyScopeFolderBtn" class="wa-filter-chip active" type="button">Folder</button>
+          <button id="historyScopeAllBtn" class="wa-filter-chip" type="button">All Folders</button>
+        </div>
+
+        <div class="wa-search-bar compact-search">
+          <div class="wa-search-box">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <input id="historySearch" type="text" placeholder="Search conversations" aria-label="Search conversations" />
+            <button id="historySearchClear" class="wa-search-clear hidden" type="button" aria-label="Clear search">✕</button>
+          </div>
+        </div>
+
+        <div id="historyList" class="wa-chat-list"></div>
+      </div>
+
+      <!-- Tab 2: WhatsApp Group Info & Session Settings -->
+      <div id="rightInfoTab" class="wa-drawer-body wa-info-body hidden">
+        <div id="infoNoRoomNotice" class="wa-info-empty">
+          Open a conversation to view group info and session settings.
+        </div>
+
+        <div id="infoContent" class="wa-info-sections hidden">
+          <!-- Hero Group Profile Card -->
+          <div class="wa-info-card wa-info-hero">
+            <div id="infoGroupAvatar" class="wa-info-avatar">4W</div>
+            <div class="wa-info-name-row">
+              <h3 id="infoGroupName">Group Chat</h3>
+              <button id="renameRoomBtn" class="wa-icon-btn small-icon-btn" type="button" title="Rename group" aria-label="Rename group">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
+                </svg>
+              </button>
+            </div>
+            <div id="infoGroupMeta" class="wa-info-sub">Group · 4 participants</div>
+            <div id="roomProjectContext" class="wa-info-path"></div>
+          </div>
+
+          <!-- File Permissions Card -->
+          <div class="wa-info-card">
+            <div class="wa-info-card-label">
+              <span>Agent File Permissions</span>
               <span id="permissionModeChip" class="permission-chip chip-write">Read &amp; Write</span>
             </div>
             <div class="permission-segmented" role="group" aria-label="Agent file permissions">
               <button id="readOnlyModeBtn" class="permission-option" type="button" data-mode="readonly" aria-pressed="false">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="4" y="11" width="16" height="9" rx="2"></rect>
                   <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
                 </svg>
                 <span>Read Only</span>
               </button>
               <button id="readWriteModeBtn" class="permission-option active" type="button" data-mode="readwrite" aria-pressed="true">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M12 20h9"></path>
                   <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
                 </svg>
@@ -77,35 +415,61 @@
             <span id="permissionHint" class="field-hint">Agents can read, edit, and create files.</span>
           </div>
 
-          <button id="settingsToggleBtn" class="dock-accordion-btn" type="button" aria-expanded="false" aria-controls="sessionSettingsDrawer">
-            <span class="dock-accordion-left">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-              </svg>
-              <span>Session Settings</span>
-              <span id="settingsDirtyDot" class="dirty-dot hidden" title="Unsaved changes"></span>
-            </span>
-            <span class="dock-accordion-right">
-              <span id="settingsSummaryBadge" class="dock-summary-badge">Parallel · 2 hops</span>
-              <svg class="accordion-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 9l6 6 6-6"></path>
-              </svg>
-            </span>
-          </button>
-
-          <div id="sessionSettingsDrawer" class="dock-drawer hidden">
-            <div class="workspace-context">
-              <span class="workspace-context-label">Primary Workspace</span>
-              <strong id="roomProjectName">No project selected</strong>
-              <input id="workspacePathInput" type="text" placeholder="C:\Projects\MyApp" />
-              <label class="field">
-                <span>Extra Folders (one per line, optional)</span>
-                <textarea id="extraPathsInput" rows="2" placeholder="C:\Users\...\other-folder"></textarea>
-              </label>
-              <span class="field-hint">When unrestricted, agents can also access folders you reference in chat.</span>
+          <!-- Participants Card (Authentic WhatsApp Group Members List) -->
+          <div class="wa-info-card">
+            <div class="wa-info-card-label">
+              <span>4 participants</span>
+              <span class="wa-info-hint">Click to @mention</span>
             </div>
+            <div class="wa-member-list">
+              <div class="wa-member-row">
+                <span class="wa-member-avatar mini-user">You</span>
+                <div class="wa-member-copy">
+                  <strong>You</strong>
+                  <span>Group admin</span>
+                </div>
+              </div>
+              <button class="wa-member-row clickable-member" type="button" data-agent="agy" data-mention="@agy">
+                <span class="wa-member-avatar mini-agy">AG</span>
+                <div class="wa-member-copy">
+                  <strong>Antigravity</strong>
+                  <span>@agy</span>
+                </div>
+                <span class="wa-member-status">Online</span>
+              </button>
+              <button class="wa-member-row clickable-member" type="button" data-agent="codex" data-mention="@codex">
+                <span class="wa-member-avatar mini-codex">CX</span>
+                <div class="wa-member-copy">
+                  <strong>Codex</strong>
+                  <span>@codex</span>
+                </div>
+                <span class="wa-member-status">Online</span>
+              </button>
+              <button class="wa-member-row clickable-member" type="button" data-agent="opencode" data-mention="@opencode">
+                <span class="wa-member-avatar mini-opencode">OC</span>
+                <div class="wa-member-copy">
+                  <strong>OpenCode</strong>
+                  <span>@opencode</span>
+                </div>
+                <span class="wa-member-status">Online</span>
+              </button>
+            </div>
+          </div>
 
+          <!-- Session Settings Card -->
+          <div class="wa-info-card">
+            <div class="wa-info-card-label">
+              <span>Workspace &amp; Turn Settings</span>
+              <span id="settingsDirtyDot" class="dirty-dot hidden" title="Unsaved changes"></span>
+            </div>
+            <label class="field">
+              <span>Primary Workspace (<strong id="roomProjectName">Project</strong>)</span>
+              <input id="workspacePathInput" type="text" placeholder="C:\Projects\MyApp" />
+            </label>
+            <label class="field">
+              <span>Extra Folders (one per line)</span>
+              <textarea id="extraPathsInput" rows="2" placeholder="C:\Users\...\other-folder"></textarea>
+            </label>
             <div class="field-row">
               <label class="field">
                 <span>Turn mode</span>
@@ -126,252 +490,53 @@
                 </select>
               </label>
             </div>
-
             <label class="checkbox-field">
               <input id="restrictWorkspaceCheckbox" type="checkbox" />
               <span>Restrict agents to workspace folder only</span>
             </label>
-
-            <div class="settings-actions">
-              <button id="saveSettingsBtn" class="btn btn-primary" type="button">Save Settings</button>
-              <button id="resetSessionsBtn" class="btn btn-secondary" type="button" title="Reset agent CLI sessions">Reset CLI</button>
-              <button id="clearChatBtn" class="btn btn-danger" type="button" title="Clear all messages">Clear</button>
-            </div>
+            <button id="saveSettingsBtn" class="btn btn-primary wa-full-btn" type="button">Save Settings</button>
           </div>
-        </div>
 
-        <!-- Compact Global Defaults Accordion -->
-        <div class="global-dock-wrap">
-          <button id="globalSettingsToggleBtn" class="dock-accordion-btn dock-accordion-subtle" type="button" aria-expanded="false" aria-controls="globalSettingsDrawer">
-            <span class="dock-accordion-left">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <!-- WhatsApp Danger Action Rows -->
+          <div class="wa-info-card wa-danger-list">
+            <button id="resetSessionsBtn" class="wa-danger-row neutral-row" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
+              <span>Reset agent CLI sessions</span>
+            </button>
+            <button id="clearChatBtn" class="wa-danger-row" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="9"></circle>
-                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"></path>
+                <path d="M5.6 5.6l12.8 12.8"></path>
               </svg>
-              <span>Global Defaults</span>
-            </span>
-            <span class="dock-accordion-right">
-              <span id="globalAccessPill" class="dock-summary-badge">Unrestricted</span>
-              <svg class="accordion-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 9l6 6 6-6"></path>
+              <span>Clear chat messages</span>
+            </button>
+            <button id="deleteRoomBtn" class="wa-danger-row" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path d="M10 11v6M14 11v6"></path>
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
               </svg>
-            </span>
-          </button>
-
-          <div id="globalSettingsDrawer" class="dock-drawer hidden">
-            <div class="global-access-card">
-              <label class="checkbox-field global-access-toggle">
-                <input id="globalAccessCheckbox" type="checkbox" checked />
-                <span>Global access (all folders &amp; edits across all rooms)</span>
-              </label>
-              <span id="globalAccessStatus" class="field-hint">Enabled for all rooms and new sessions.</span>
-            </div>
+              <span>Delete group chat</span>
+            </button>
           </div>
         </div>
       </div>
-    </aside>
-
-    <!-- Main Messenger Chat Pane -->
-    <main class="chat-pane">
-      <header class="chat-header">
-        <div class="chat-header-left">
-          <button id="sidebarToggle" class="mobile-menu-btn" type="button" title="Open session folders" aria-label="Open session folders">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M4 7h16M4 12h16M4 17h16"></path>
-            </svg>
-          </button>
-          <div class="group-avatar" id="roomAvatar">4W</div>
-          <div class="chat-header-meta">
-            <div class="chat-title-row">
-              <div class="chat-title" id="roomTitle">AgentGroupChat</div>
-              <button id="renameRoomBtn" class="inline-icon-btn hidden" type="button" title="Rename session" aria-label="Rename session">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 20h9"></path>
-                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
-                </svg>
-              </button>
-            </div>
-            <div class="chat-subtitle-row">
-              <span class="chat-subtitle" id="typingSubtitle">Choose a session folder on the left to open a chat</span>
-              <span class="subtitle-sep hidden" id="headerContextSep">·</span>
-              <span class="chat-subtitle project-context-line" id="roomProjectContext"></span>
-            </div>
-          </div>
-        </div>
-        <div class="chat-header-actions">
-          <div id="headerAgentStack" class="header-agent-stack hidden" title="Active room agents">
-            <span class="mini-agent mini-agy" data-agent="agy" title="Antigravity">AG</span>
-            <span class="mini-agent mini-codex" data-agent="codex" title="Codex">CX</span>
-            <span class="mini-agent mini-opencode" data-agent="opencode" title="OpenCode">OC</span>
-          </div>
-          <span id="connectionBadge" class="status-badge badge-warn hidden">Reconnecting...</span>
-          <span id="modeBadge" class="status-badge hidden">Read &amp; Write · Parallel</span>
-          <button id="discussBtn" class="btn btn-secondary hidden" type="button" title="Let the 3 AIs reply one more round">Discuss (+1)</button>
-          <button id="stopBtn" class="btn btn-danger hidden" type="button">Stop</button>
-          <button id="historyToggle" class="header-icon-btn" type="button" title="Toggle chat history" aria-label="Toggle chat history" aria-expanded="false">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-            </svg>
-          </button>
-        </div>
-      </header>
-
-      <div class="messages-stage">
-        <div id="messagesContainer" class="messages-container">
-          <!-- Default Launch Landing Screen (no chat/conversation shown) -->
-          <div class="empty-state" id="noSessionState">
-            <div class="empty-card no-session-card">
-              <div class="landing-emblem">
-                <div class="landing-logo">4W</div>
-                <div class="landing-agent-trio" aria-hidden="true">
-                  <span class="trio-badge mini-agy">AG</span>
-                  <span class="trio-badge mini-codex">CX</span>
-                  <span class="trio-badge mini-opencode">OC</span>
-                </div>
-              </div>
-              <h3>Select a session folder to start chatting</h3>
-              <p>Click any <strong>Session Folder</strong> on the left panel to reveal its group chats with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong>.</p>
-              <div id="landingFolders" class="landing-folders"></div>
-              <div class="landing-actions">
-                <button id="landingNewRoomBtn" class="btn btn-primary" type="button">+ New Session</button>
-                <button id="landingAddFolderBtn" class="btn btn-secondary" type="button">+ Add Folder</button>
-                <button id="landingOpenFoldersBtn" class="btn btn-secondary mobile-only-btn" type="button">Browse Folders</button>
-              </div>
-              <div class="landing-footer-note">
-                <span class="online-dot"></span>
-                <span>4-way local workspace messenger · <code>@agy</code> · <code>@codex</code> · <code>@opencode</code></span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Selected Folder With No Sessions Yet -->
-          <div class="empty-state hidden" id="emptyFolderState">
-            <div class="empty-card no-session-card">
-              <div class="landing-folder-badge">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-                </svg>
-              </div>
-              <h3 id="emptyFolderTitle">No conversations yet</h3>
-              <p id="emptyFolderPath" class="empty-folder-path"></p>
-              <p>Start a new group chat session in this workspace folder.</p>
-              <div class="landing-actions">
-                <button id="emptyFolderNewSessionBtn" class="btn btn-primary" type="button">+ New Session in Folder</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Open Session With Zero Messages -->
-          <div class="empty-state hidden" id="emptyState">
-            <div class="empty-card">
-              <div class="landing-agent-trio solo-trio" aria-hidden="true">
-                <span class="trio-badge mini-agy">AG</span>
-                <span class="trio-badge mini-codex">CX</span>
-                <span class="trio-badge mini-opencode">OC</span>
-              </div>
-              <h3>Group chat is ready</h3>
-              <p>Send a message to collaborate with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong> in this workspace.</p>
-              <div id="quickPrompts" class="quick-prompts">
-                <button class="quick-prompt-chip" type="button" data-prompt="Summarize this project structure and key files.">Summarize project</button>
-                <button class="quick-prompt-chip" type="button" data-prompt="@all Review the current codebase and suggest the top 3 improvements.">Code review (@all)</button>
-                <button class="quick-prompt-chip" type="button" data-prompt="@codex Check for bugs or edge cases in the latest changes.">Find bugs (@codex)</button>
-              </div>
-              <p class="hint">Tip: Type <code>@</code> or tap an agent chip below to address a specific agent.</p>
-            </div>
-          </div>
-        </div>
-
-        <button id="scrollBottomBtn" class="scroll-bottom-btn hidden" type="button" title="Jump to latest messages">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 5v14M5 12l7 7 7-7"></path>
-          </svg>
-          <span>Latest</span>
-        </button>
-      </div>
-
-      <!-- Reply-to Banner -->
-      <div id="replyBanner" class="reply-banner hidden">
-        <div class="reply-banner-bar"></div>
-        <div class="reply-banner-content">
-          <div class="reply-banner-sender" id="replyBannerSender"></div>
-          <div class="reply-banner-text" id="replyBannerText"></div>
-        </div>
-        <button id="cancelReplyBtn" class="icon-btn" type="button" title="Cancel reply" aria-label="Cancel reply">✕</button>
-      </div>
-
-      <!-- Composer -->
-      <footer id="composerWrap" class="composer-wrap hidden">
-        <div id="mentionPopup" class="mention-popup hidden" role="listbox" aria-label="Mention suggestions"></div>
-        <div class="composer-quick-bar">
-          <span class="composer-quick-label">Tag:</span>
-          <button class="quick-mention-chip chip-all" type="button" data-mention="@all">@all</button>
-          <button class="quick-mention-chip chip-agy" type="button" data-mention="@agy">@agy</button>
-          <button class="quick-mention-chip chip-codex" type="button" data-mention="@codex">@codex</button>
-          <button class="quick-mention-chip chip-opencode" type="button" data-mention="@opencode">@opencode</button>
-          <span class="composer-shortcut-hint">Enter to send · Shift+Enter for newline</span>
-        </div>
-        <div class="composer">
-          <textarea
-            id="messageInput"
-            rows="1"
-            placeholder="Type a message..."
-          ></textarea>
-          <button id="sendBtn" class="send-btn" type="button" title="Send message" aria-label="Send message">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor">
-              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
-            </svg>
-          </button>
-        </div>
-      </footer>
-    </main>
-
-    <!-- Right Chat History Panel -->
-    <aside class="history-panel" id="historyPanel" aria-label="Chat History">
-      <div class="history-header">
-        <div class="history-header-copy">
-          <div class="history-title" id="historyTitle">Conversations</div>
-          <div class="history-subtitle" id="historySubtitle">Select a folder on the left</div>
-        </div>
-        <div class="history-header-actions">
-          <button id="historyNewSessionBtn" class="icon-btn" type="button" title="New session in this folder" aria-label="New session">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-              <path d="M12 5v14M5 12h14"></path>
-            </svg>
-          </button>
-          <button id="historyCloseBtn" class="icon-btn" type="button" title="Hide chat history" aria-label="Hide chat history">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M6 6l12 12M18 6L6 18"></path>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <div id="historyScopeBar" class="history-scope-bar hidden">
-        <button id="historyScopeFolderBtn" class="scope-pill active" type="button">Folder</button>
-        <button id="historyScopeAllBtn" class="scope-pill" type="button">All Folders</button>
-      </div>
-
-      <div class="history-search">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="11" cy="11" r="7"></circle>
-          <path d="M20 20l-3.5-3.5"></path>
-        </svg>
-        <input id="historySearch" type="text" placeholder="Search chats..." aria-label="Search conversations" />
-        <button id="historySearchClear" class="search-clear-btn hidden" type="button" title="Clear search" aria-label="Clear search">✕</button>
-      </div>
-      <div id="historyList" class="history-list"></div>
     </aside>
   </div>
 
   <div id="sidebarOverlay" class="sidebar-overlay"></div>
-  <div id="historyOverlay" class="history-overlay"></div>
+  <div id="rightOverlay" class="right-overlay"></div>
 
   <!-- New Session Modal -->
   <div id="newRoomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="newRoomModalTitle">
     <form id="newRoomForm" class="modal-card" novalidate>
-      <h3 id="newRoomModalTitle">New Session</h3>
+      <h3 id="newRoomModalTitle">New Group Chat</h3>
       <label class="field">
-        <span>Session Name</span>
+        <span>Group Name</span>
         <input id="newRoomName" type="text" placeholder="e.g. Backend Architecture" autocomplete="off" />
       </label>
       <label class="field">
@@ -379,10 +544,10 @@
         <select id="newRoomProject"></select>
       </label>
       <div id="newRoomError" class="form-error hidden"></div>
-      <p class="field-hint">Choose a workspace folder for this conversation. You can add extra folders later in Session Settings.</p>
+      <p class="field-hint">Agents will run inside the chosen folder. You can configure extra folders anytime in Group Info.</p>
       <div class="modal-actions">
         <button id="cancelModalBtn" class="btn btn-secondary" type="button">Cancel</button>
-        <button id="createRoomConfirmBtn" class="btn btn-primary" type="submit">Create Session</button>
+        <button id="createRoomConfirmBtn" class="btn btn-primary" type="submit">Create Group</button>
       </div>
     </form>
   </div>
@@ -400,7 +565,7 @@
         <input id="newProjectWorkspace" type="text" placeholder="C:\Projects\MyApp" autocomplete="off" />
       </label>
       <div id="newProjectError" class="form-error hidden"></div>
-      <p class="field-hint">Choose the project root folder. Agents will run in this folder for every session created under it.</p>
+      <p class="field-hint">Choose the project root folder. Agents will operate here for every chat created under it.</p>
       <div class="modal-actions">
         <button id="cancelProjectBtn" class="btn btn-secondary" type="button">Cancel</button>
         <button id="createProjectBtn" class="btn btn-primary" type="submit">Add Folder</button>
@@ -411,15 +576,15 @@
   <!-- Rename Session Modal -->
   <div id="renameRoomModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="renameRoomModalTitle">
     <form id="renameRoomForm" class="modal-card" novalidate>
-      <h3 id="renameRoomModalTitle">Rename Session</h3>
+      <h3 id="renameRoomModalTitle">Rename Group</h3>
       <label class="field">
-        <span>Session Name</span>
-        <input id="renameRoomInput" type="text" placeholder="Session name" autocomplete="off" />
+        <span>Group Name</span>
+        <input id="renameRoomInput" type="text" placeholder="Group name" autocomplete="off" />
       </label>
       <div id="renameRoomError" class="form-error hidden"></div>
       <div class="modal-actions">
         <button id="cancelRenameBtn" class="btn btn-secondary" type="button">Cancel</button>
-        <button id="confirmRenameBtn" class="btn btn-primary" type="submit">Save Name</button>
+        <button id="confirmRenameBtn" class="btn btn-primary" type="submit">Save</button>
       </div>
     </form>
   </div>

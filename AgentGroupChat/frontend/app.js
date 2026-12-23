@@ -1,5 +1,5 @@
 const PARTICIPANTS = {
-  user: { name: "You", handle: "@you", short: "YO", color: "#25d366" },
+  user: { name: "You", handle: "@you", short: "YO", color: "#00a884" },
   agy: { name: "Antigravity", handle: "@agy", short: "AG", color: "#53bdeb" },
   codex: { name: "Codex", handle: "@codex", short: "CX", color: "#34d399" },
   opencode: { name: "OpenCode", handle: "@opencode", short: "OC", color: "#fbbf24" },
@@ -30,8 +30,11 @@ const state = {
   mentionMatches: [],
   mentionIndex: 0,
   mentionQueryStart: -1,
+  folderQuery: "",
+  folderFilter: "all", // "all" | "active" | "running"
   historyQuery: "",
   historyScope: "folder", // "folder" | "all"
+  rightTab: "chats", // "chats" | "info"
   collapsedFolders: new Set(),
   renamingRoomId: null,
   settingsDirty: false,
@@ -40,8 +43,20 @@ const state = {
 };
 
 const el = {
-  brandHomeBtn: document.getElementById("brandHomeBtn"),
+  railFoldersBtn: document.getElementById("railFoldersBtn"),
+  railHomeBtn: document.getElementById("railHomeBtn"),
+  railSettingsBtn: document.getElementById("railSettingsBtn"),
+  railRoomBadge: document.getElementById("railRoomBadge"),
+  leftFoldersView: document.getElementById("leftFoldersView"),
+  leftSettingsView: document.getElementById("leftSettingsView"),
+  leftSettingsBtn: document.getElementById("leftSettingsBtn"),
+  closeLeftSettingsBtn: document.getElementById("closeLeftSettingsBtn"),
+  folderSearchInput: document.getElementById("folderSearchInput"),
+  folderSearchClear: document.getElementById("folderSearchClear"),
+  folderCountLabel: document.getElementById("folderCountLabel"),
   projectList: document.getElementById("projectList"),
+  noSessionState: document.getElementById("noSessionState"),
+  activeChatShell: document.getElementById("activeChatShell"),
   landingFolders: document.getElementById("landingFolders"),
   landingNewRoomBtn: document.getElementById("landingNewRoomBtn"),
   landingAddFolderBtn: document.getElementById("landingAddFolderBtn"),
@@ -50,65 +65,70 @@ const el = {
   emptyFolderTitle: document.getElementById("emptyFolderTitle"),
   emptyFolderPath: document.getElementById("emptyFolderPath"),
   emptyFolderNewSessionBtn: document.getElementById("emptyFolderNewSessionBtn"),
-  historyTitle: document.getElementById("historyTitle"),
-  historySubtitle: document.getElementById("historySubtitle"),
-  historyNewSessionBtn: document.getElementById("historyNewSessionBtn"),
-  historyScopeBar: document.getElementById("historyScopeBar"),
-  historyScopeFolderBtn: document.getElementById("historyScopeFolderBtn"),
-  historyScopeAllBtn: document.getElementById("historyScopeAllBtn"),
-  historyList: document.getElementById("historyList"),
-  historySearch: document.getElementById("historySearch"),
-  historySearchClear: document.getElementById("historySearchClear"),
-  historyToggle: document.getElementById("historyToggle"),
-  historyCloseBtn: document.getElementById("historyCloseBtn"),
-  historyOverlay: document.getElementById("historyOverlay"),
+  chatHeaderProfileBtn: document.getElementById("chatHeaderProfileBtn"),
   roomAvatar: document.getElementById("roomAvatar"),
   roomTitle: document.getElementById("roomTitle"),
-  renameRoomBtn: document.getElementById("renameRoomBtn"),
-  headerContextSep: document.getElementById("headerContextSep"),
-  headerAgentStack: document.getElementById("headerAgentStack"),
-  roomProjectContext: document.getElementById("roomProjectContext"),
-  roomProjectName: document.getElementById("roomProjectName"),
-  workspacePathInput: document.getElementById("workspacePathInput"),
-  extraPathsInput: document.getElementById("extraPathsInput"),
   typingSubtitle: document.getElementById("typingSubtitle"),
   connectionBadge: document.getElementById("connectionBadge"),
-  modeBadge: document.getElementById("modeBadge"),
+  headerPermPill: document.getElementById("headerPermPill"),
+  headerPermText: document.getElementById("headerPermText"),
+  discussBtn: document.getElementById("discussBtn"),
+  stopBtn: document.getElementById("stopBtn"),
+  historyToggle: document.getElementById("historyToggle"),
+  groupInfoToggle: document.getElementById("groupInfoToggle"),
   messagesContainer: document.getElementById("messagesContainer"),
   scrollBottomBtn: document.getElementById("scrollBottomBtn"),
   emptyState: document.getElementById("emptyState"),
-  noSessionState: document.getElementById("noSessionState"),
-  composerWrap: document.getElementById("composerWrap"),
-  messageInput: document.getElementById("messageInput"),
-  sendBtn: document.getElementById("sendBtn"),
-  discussBtn: document.getElementById("discussBtn"),
-  stopBtn: document.getElementById("stopBtn"),
   replyBanner: document.getElementById("replyBanner"),
+  replyBannerBar: document.getElementById("replyBannerBar"),
   replyBannerSender: document.getElementById("replyBannerSender"),
   replyBannerText: document.getElementById("replyBannerText"),
   cancelReplyBtn: document.getElementById("cancelReplyBtn"),
+  composerWrap: document.getElementById("composerWrap"),
   mentionPopup: document.getElementById("mentionPopup"),
-  sessionQuickBar: document.getElementById("sessionQuickBar"),
+  composerMentionBar: document.getElementById("composerMentionBar"),
+  mentionToggleBtn: document.getElementById("mentionToggleBtn"),
+  messageInput: document.getElementById("messageInput"),
+  sendBtn: document.getElementById("sendBtn"),
+  rightDrawerCloseBtn: document.getElementById("rightDrawerCloseBtn"),
+  rightDrawerTitle: document.getElementById("rightDrawerTitle"),
+  historyNewSessionBtn: document.getElementById("historyNewSessionBtn"),
+  tabChatsBtn: document.getElementById("tabChatsBtn"),
+  tabInfoBtn: document.getElementById("tabInfoBtn"),
+  rightChatsTab: document.getElementById("rightChatsTab"),
+  rightInfoTab: document.getElementById("rightInfoTab"),
+  historyScopeBar: document.getElementById("historyScopeBar"),
+  historyScopeFolderBtn: document.getElementById("historyScopeFolderBtn"),
+  historyScopeAllBtn: document.getElementById("historyScopeAllBtn"),
+  historySearch: document.getElementById("historySearch"),
+  historySearchClear: document.getElementById("historySearchClear"),
+  historyList: document.getElementById("historyList"),
+  infoNoRoomNotice: document.getElementById("infoNoRoomNotice"),
+  infoContent: document.getElementById("infoContent"),
+  infoGroupAvatar: document.getElementById("infoGroupAvatar"),
+  infoGroupName: document.getElementById("infoGroupName"),
+  infoGroupMeta: document.getElementById("infoGroupMeta"),
+  renameRoomBtn: document.getElementById("renameRoomBtn"),
+  roomProjectContext: document.getElementById("roomProjectContext"),
   permissionModeChip: document.getElementById("permissionModeChip"),
-  settingsToggleBtn: document.getElementById("settingsToggleBtn"),
-  settingsSummaryBadge: document.getElementById("settingsSummaryBadge"),
-  settingsDirtyDot: document.getElementById("settingsDirtyDot"),
-  sessionSettingsDrawer: document.getElementById("sessionSettingsDrawer"),
-  globalSettingsToggleBtn: document.getElementById("globalSettingsToggleBtn"),
-  globalAccessPill: document.getElementById("globalAccessPill"),
-  globalSettingsDrawer: document.getElementById("globalSettingsDrawer"),
-  execModeSelect: document.getElementById("execModeSelect"),
-  followupsSelect: document.getElementById("followupsSelect"),
-  globalAccessCheckbox: document.getElementById("globalAccessCheckbox"),
-  globalAccessStatus: document.getElementById("globalAccessStatus"),
   readOnlyModeBtn: document.getElementById("readOnlyModeBtn"),
   readWriteModeBtn: document.getElementById("readWriteModeBtn"),
   permissionHint: document.getElementById("permissionHint"),
+  settingsDirtyDot: document.getElementById("settingsDirtyDot"),
+  roomProjectName: document.getElementById("roomProjectName"),
+  workspacePathInput: document.getElementById("workspacePathInput"),
+  extraPathsInput: document.getElementById("extraPathsInput"),
+  execModeSelect: document.getElementById("execModeSelect"),
+  followupsSelect: document.getElementById("followupsSelect"),
   restrictWorkspaceCheckbox: document.getElementById("restrictWorkspaceCheckbox"),
   saveSettingsBtn: document.getElementById("saveSettingsBtn"),
   resetSessionsBtn: document.getElementById("resetSessionsBtn"),
   clearChatBtn: document.getElementById("clearChatBtn"),
+  deleteRoomBtn: document.getElementById("deleteRoomBtn"),
+  globalAccessCheckbox: document.getElementById("globalAccessCheckbox"),
+  globalAccessStatus: document.getElementById("globalAccessStatus"),
   newRoomBtn: document.getElementById("newRoomBtn"),
+  addProjectBtn: document.getElementById("addProjectBtn"),
   newRoomModal: document.getElementById("newRoomModal"),
   newRoomForm: document.getElementById("newRoomForm"),
   newRoomName: document.getElementById("newRoomName"),
@@ -116,7 +136,6 @@ const el = {
   newRoomError: document.getElementById("newRoomError"),
   cancelModalBtn: document.getElementById("cancelModalBtn"),
   createRoomConfirmBtn: document.getElementById("createRoomConfirmBtn"),
-  addProjectBtn: document.getElementById("addProjectBtn"),
   newProjectModal: document.getElementById("newProjectModal"),
   newProjectForm: document.getElementById("newProjectForm"),
   newProjectName: document.getElementById("newProjectName"),
@@ -132,10 +151,11 @@ const el = {
   confirmRenameBtn: document.getElementById("confirmRenameBtn"),
   sidebarToggle: document.getElementById("sidebarToggle"),
   sidebarOverlay: document.getElementById("sidebarOverlay"),
+  rightOverlay: document.getElementById("rightOverlay"),
   toastContainer: document.getElementById("toastContainer"),
 };
 
-const mobileQuery = window.matchMedia("(max-width: 900px)");
+const mobileQuery = window.matchMedia("(max-width: 960px)");
 
 function escapeHtml(str) {
   return String(str)
@@ -146,7 +166,7 @@ function escapeHtml(str) {
     .replaceAll("'", "&#39;");
 }
 
-function showToast(message, type = "info", durationMs = 3200) {
+function showToast(message, type = "info", durationMs = 3000) {
   if (!el.toastContainer) return;
   const toast = document.createElement("div");
   toast.className = `toast toast-${type}`;
@@ -189,7 +209,6 @@ function renderInlineMarkdown(escapedText) {
     return `@@INLINE_${idx}@@`;
   });
 
-  // Safe http(s) links
   text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
     return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   });
@@ -217,7 +236,7 @@ function renderMarkdown(rawText) {
 
   const lines = working.split("\n");
   const htmlParts = [];
-  let listType = null; // "ul" | "ol" | null
+  let listType = null;
 
   const closeList = () => {
     if (listType) {
@@ -327,7 +346,11 @@ function formatDateLabel(iso) {
     const k = dateKeyFor(iso);
     if (k === dateKeyFor(today.toISOString())) return "Today";
     if (k === dateKeyFor(yesterday.toISOString())) return "Yesterday";
-    return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() !== today.getFullYear() ? "numeric" : undefined });
+    return d.toLocaleDateString([], {
+      month: "short",
+      day: "numeric",
+      year: d.getFullYear() !== today.getFullYear() ? "numeric" : undefined,
+    });
   } catch {
     return "";
   }
@@ -405,14 +428,53 @@ function closeActiveSocket() {
   }
 }
 
-function setHistoryPanelVisible(visible) {
+function isRightDrawerVisible() {
+  return mobileQuery.matches
+    ? document.body.classList.contains("right-open")
+    : !document.body.classList.contains("right-collapsed");
+}
+
+function setRightDrawerVisible(visible, tab = null) {
+  if (tab) setRightTab(tab);
   if (mobileQuery.matches) {
-    document.body.classList.toggle("history-open", visible);
+    document.body.classList.toggle("right-open", visible);
     if (visible) closeMobileSidebar();
   } else {
-    document.body.classList.toggle("history-collapsed", !visible);
+    document.body.classList.toggle("right-collapsed", !visible);
   }
-  syncHistoryToggle();
+  syncRightToggleState();
+}
+
+function setRightTab(tab) {
+  state.rightTab = tab;
+  const isChats = tab === "chats";
+  el.tabChatsBtn.classList.toggle("active", isChats);
+  el.tabInfoBtn.classList.toggle("active", !isChats);
+  el.tabChatsBtn.setAttribute("aria-selected", String(isChats));
+  el.tabInfoBtn.setAttribute("aria-selected", String(!isChats));
+  el.rightChatsTab.classList.toggle("hidden", !isChats);
+  el.rightInfoTab.classList.toggle("hidden", isChats);
+  el.historyNewSessionBtn.classList.toggle("hidden", !isChats);
+  if (isChats) {
+    const activeProject = state.activeFolderId ? getProjectById(state.activeFolderId) : null;
+    el.rightDrawerTitle.textContent =
+      activeProject && state.historyScope === "folder" ? activeProject.name : "All Chats";
+  } else {
+    el.rightDrawerTitle.textContent = "Group info";
+  }
+  syncRightToggleState();
+}
+
+function syncRightToggleState() {
+  const open = isRightDrawerVisible();
+  el.historyToggle.setAttribute("aria-expanded", String(open && state.rightTab === "chats"));
+  el.groupInfoToggle.setAttribute("aria-expanded", String(open && state.rightTab === "info"));
+}
+
+function setLeftSettingsOpen(open) {
+  el.leftSettingsView.classList.toggle("hidden", !open);
+  el.railSettingsBtn.classList.toggle("active", open);
+  el.railFoldersBtn.classList.toggle("active", !open);
 }
 
 async function loadRooms(selectRoomId = null) {
@@ -428,6 +490,7 @@ async function loadRooms(selectRoomId = null) {
   }
 
   renderGlobalAccess();
+  updateRailBadge();
 
   const targetId = selectRoomId || state.currentRoomId;
   const targetRoom = targetId ? state.rooms.find((r) => r.id === targetId) : null;
@@ -461,7 +524,14 @@ async function loadRooms(selectRoomId = null) {
   }
 }
 
-function clearSessionHeaderAndDock() {
+function updateRailBadge() {
+  if (!el.railRoomBadge) return;
+  const count = state.rooms.length;
+  el.railRoomBadge.textContent = String(count);
+  el.railRoomBadge.classList.toggle("hidden", count === 0);
+}
+
+function clearSessionControls() {
   closeActiveSocket();
   state.room = null;
   state.currentRoomId = null;
@@ -470,58 +540,45 @@ function clearSessionHeaderAndDock() {
   state.settingsDirty = false;
   clearReplyTarget();
   hideMentionPopup();
-  el.renameRoomBtn.classList.add("hidden");
-  el.headerContextSep.classList.add("hidden");
-  el.headerAgentStack.classList.add("hidden");
-  el.modeBadge.classList.add("hidden");
-  syncPresenceIndicators();
+  el.headerPermPill.classList.add("hidden");
   el.discussBtn.classList.add("hidden");
   el.stopBtn.classList.add("hidden");
   el.composerWrap.classList.add("hidden");
   el.scrollBottomBtn.classList.add("hidden");
-  el.sessionQuickBar.classList.add("hidden");
-  setAccordionOpen(el.settingsToggleBtn, el.sessionSettingsDrawer, false);
+  el.infoNoRoomNotice.classList.remove("hidden");
+  el.infoContent.classList.add("hidden");
   el.settingsDirtyDot.classList.add("hidden");
-  el.roomProjectName.textContent = "No project selected";
   el.workspacePathInput.value = "";
   el.extraPathsInput.value = "";
   el.restrictWorkspaceCheckbox.checked = false;
+  syncPresenceIndicators();
   updateRunControls();
 }
 
 function showNoSessionSelected() {
   state.activeFolderId = null;
-  clearSessionHeaderAndDock();
-  el.roomAvatar.textContent = "4W";
-  el.roomTitle.textContent = "AgentGroupChat";
-  el.roomProjectContext.textContent = "";
-  el.typingSubtitle.textContent = "Choose a session folder on the left to open a chat";
-  el.typingSubtitle.classList.remove("typing-active");
-  el.messagesContainer.innerHTML = "";
-  el.messagesContainer.appendChild(el.noSessionState);
+  clearSessionControls();
+  el.activeChatShell.classList.add("hidden");
   el.noSessionState.classList.remove("hidden");
-  el.emptyFolderState.classList.add("hidden");
-  el.emptyState.classList.add("hidden");
-  setHistoryPanelVisible(false);
+  setRightDrawerVisible(false);
   renderProjectList();
   renderLandingFolders();
   renderHistoryList();
 }
 
 function showEmptyFolderSelected(project) {
-  clearSessionHeaderAndDock();
+  clearSessionControls();
+  el.noSessionState.classList.add("hidden");
+  el.activeChatShell.classList.remove("hidden");
   el.roomAvatar.textContent = initials(project.name);
   el.roomTitle.textContent = project.name;
-  el.roomProjectContext.textContent = project.workspace_path;
-  el.headerContextSep.classList.remove("hidden");
-  el.typingSubtitle.textContent = "No conversations in this folder yet";
+  el.typingSubtitle.textContent = project.workspace_path;
   el.typingSubtitle.classList.remove("typing-active");
-  el.emptyFolderTitle.textContent = `No conversations in ${project.name}`;
+  el.emptyFolderTitle.textContent = `No chats in ${project.name}`;
   el.emptyFolderPath.textContent = project.workspace_path;
   el.messagesContainer.innerHTML = "";
   el.messagesContainer.appendChild(el.emptyFolderState);
   el.emptyFolderState.classList.remove("hidden");
-  el.noSessionState.classList.add("hidden");
   el.emptyState.classList.add("hidden");
   renderProjectList();
   renderHistoryList();
@@ -531,6 +588,7 @@ function openProjectFolder(projectId) {
   const project = getProjectById(projectId);
   if (!project) return;
 
+  setLeftSettingsOpen(false);
   state.activeFolderId = project.id;
   state.selectedProjectId = project.id;
   state.historyScope = "folder";
@@ -541,10 +599,10 @@ function openProjectFolder(projectId) {
 
   const folderRooms = getRoomsForProject(project.id);
   if (!mobileQuery.matches) {
-    setHistoryPanelVisible(true);
+    setRightDrawerVisible(true, "chats");
   } else {
     closeMobileSidebar();
-    closeMobileHistory();
+    closeMobileRight();
   }
 
   if (folderRooms.length) {
@@ -554,6 +612,8 @@ function openProjectFolder(projectId) {
     if (chosenId !== state.currentRoomId || !state.ws) {
       connectRoom(chosenId);
     } else {
+      el.noSessionState.classList.add("hidden");
+      el.activeChatShell.classList.remove("hidden");
       renderHistoryList();
     }
   } else {
@@ -563,69 +623,89 @@ function openProjectFolder(projectId) {
 
 function renderProjectList() {
   el.projectList.innerHTML = "";
-  if (!state.projects.length) {
+  const query = state.folderQuery.trim().toLowerCase();
+  el.folderSearchClear.classList.toggle("hidden", !query);
+
+  const filtered = state.projects.filter((project) => {
+    const folderRooms = getRoomsForProject(project.id);
+    if (state.folderFilter === "active" && folderRooms.length === 0) return false;
+    if (state.folderFilter === "running" && !folderRooms.some((r) => r.is_running)) return false;
+    if (!query) return true;
+    const hay = `${project.name} ${project.workspace_path}`.toLowerCase();
+    return hay.includes(query);
+  });
+
+  el.folderCountLabel.textContent = `${filtered.length} folder${filtered.length === 1 ? "" : "s"}`;
+
+  if (!filtered.length) {
     const empty = document.createElement("div");
-    empty.className = "project-empty";
-    empty.textContent = "No session folders yet. Add a workspace folder to begin.";
+    empty.className = "wa-list-empty";
+    empty.innerHTML = query
+      ? `<strong>No matching folders</strong>Try another search or add a new folder.`
+      : `<strong>No session folders</strong>Click the folder+ button above to add a workspace.`;
     el.projectList.appendChild(empty);
     return;
   }
 
-  for (const project of state.projects) {
+  for (const project of filtered) {
     const folderRooms = getRoomsForProject(project.id);
     const isActive = project.id === state.activeFolderId;
     const anyRunning = folderRooms.some((r) => r.is_running);
+    const latestRoom = folderRooms[0] || null;
+    const latestTime = latestRoom?.last_message?.timestamp
+      ? formatTime(latestRoom.last_message.timestamp)
+      : "";
 
-    const card = document.createElement("div");
-    card.className = `project-card ${isActive ? "active" : ""}`;
+    const wrap = document.createElement("div");
+    wrap.className = `wa-row-wrap ${isActive ? "active" : ""}`;
+    wrap.setAttribute("role", "listitem");
 
     const openBtn = document.createElement("button");
     openBtn.type = "button";
-    openBtn.className = "project-item";
-    openBtn.title = `Open ${project.name} conversations (${project.workspace_path})`;
+    openBtn.className = "wa-row-btn";
+    openBtn.title = `Open ${project.name} (${project.workspace_path})`;
     openBtn.setAttribute("aria-pressed", String(isActive));
     openBtn.innerHTML = `
-      <span class="project-folder-icon">
+      <span class="wa-row-avatar">
         ${
           isActive
-            ? `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v1H7.5a2 2 0 0 0-1.9 1.37L3 19V7z"></path><path d="M5.6 11.37A2 2 0 0 1 7.5 10H22l-2.35 7.45A2 2 0 0 1 17.74 19H3l2.6-7.63z"></path></svg>`
-            : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>`
+            ? `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v1H7.5a2 2 0 0 0-1.9 1.37L3 19V7z"></path><path d="M5.6 11.37A2 2 0 0 1 7.5 10H22l-2.35 7.45A2 2 0 0 1 17.74 19H3l2.6-7.63z"></path></svg>`
+            : `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>`
         }
       </span>
-      <span class="project-item-main">
-        <span class="project-item-top">
-          <strong>${escapeHtml(project.name)}</strong>
-          ${anyRunning ? '<span class="thread-running" title="Agents replying in this folder"></span>' : ""}
+      <span class="wa-row-content">
+        <span class="wa-row-top">
+          <span class="wa-row-name">${escapeHtml(project.name)}</span>
+          ${latestTime ? `<span class="wa-row-time ${anyRunning ? "is-live" : ""}">${escapeHtml(latestTime)}</span>` : ""}
         </span>
-        <code>${escapeHtml(project.workspace_path)}</code>
+        <span class="wa-row-bottom">
+          <span class="wa-row-sub mono-path">${escapeHtml(project.workspace_path)}</span>
+          <span class="wa-row-badges">
+            ${anyRunning ? '<span class="thread-running" title="Agents replying"></span>' : ""}
+            <span class="wa-count-badge ${folderRooms.length === 0 ? "is-zero" : ""}">${folderRooms.length}</span>
+          </span>
+        </span>
       </span>
     `;
     openBtn.addEventListener("click", () => openProjectFolder(project.id));
 
-    const metaRight = document.createElement("div");
-    metaRight.className = "project-meta-right";
-
+    const actions = document.createElement("div");
+    actions.className = "wa-row-hover-actions";
     const addBtn = document.createElement("button");
     addBtn.type = "button";
-    addBtn.className = "project-quick-add";
-    addBtn.title = `New session in ${project.name}`;
-    addBtn.setAttribute("aria-label", `New session in ${project.name}`);
-    addBtn.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>`;
+    addBtn.className = "wa-mini-btn";
+    addBtn.title = `New group chat in ${project.name}`;
+    addBtn.setAttribute("aria-label", `New group chat in ${project.name}`);
+    addBtn.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>`;
     addBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       openNewRoomModal(project.id);
     });
+    actions.appendChild(addBtn);
 
-    const count = document.createElement("span");
-    count.className = "project-session-count";
-    count.textContent = String(folderRooms.length);
-    count.title = `${folderRooms.length} conversation${folderRooms.length === 1 ? "" : "s"}`;
-
-    metaRight.appendChild(addBtn);
-    metaRight.appendChild(count);
-    card.appendChild(openBtn);
-    card.appendChild(metaRight);
-    el.projectList.appendChild(card);
+    wrap.appendChild(openBtn);
+    wrap.appendChild(actions);
+    el.projectList.appendChild(wrap);
   }
 }
 
@@ -675,17 +755,13 @@ function renderHistoryList() {
     el.historyScopeFolderBtn.textContent = activeProject.name;
     el.historyScopeFolderBtn.classList.toggle("active", state.historyScope === "folder");
     el.historyScopeAllBtn.classList.toggle("active", state.historyScope === "all");
-    if (state.historyScope === "folder") {
-      el.historyTitle.textContent = activeProject.name;
-      el.historySubtitle.textContent = activeProject.workspace_path;
-    } else {
-      el.historyTitle.textContent = "All Conversations";
-      el.historySubtitle.textContent = `${state.rooms.length} session${state.rooms.length === 1 ? "" : "s"} across ${state.projects.length} folders`;
-    }
   } else {
     el.historyScopeBar.classList.add("hidden");
-    el.historyTitle.textContent = "Chat History";
-    el.historySubtitle.textContent = `${state.rooms.length} conversation${state.rooms.length === 1 ? "" : "s"}`;
+  }
+
+  if (state.rightTab === "chats") {
+    el.rightDrawerTitle.textContent =
+      activeProject && state.historyScope === "folder" ? activeProject.name : "All Chats";
   }
 
   const roomsByProject = new Map();
@@ -743,10 +819,10 @@ function renderHistoryList() {
 
   if (!visibleFolders.length) {
     const empty = document.createElement("div");
-    empty.className = "history-empty";
+    empty.className = "wa-list-empty";
     empty.innerHTML = query
-      ? `<strong>No matches</strong><span>Try a different search term.</span>`
-      : `<strong>No conversations yet</strong><span>Create a session to get started.</span>`;
+      ? `<strong>No matches</strong>Try another search term.`
+      : `<strong>No chats yet</strong>Create a new group chat to begin.`;
     el.historyList.appendChild(empty);
     return;
   }
@@ -755,7 +831,6 @@ function renderHistoryList() {
     activeProject && state.historyScope === "folder" && !query && visibleFolders.length === 1;
 
   for (const folder of visibleFolders) {
-    // Auto-expand folders when searching so matching threads are immediately visible
     const collapsed = !query && !hideFolderHeaders && state.collapsedFolders.has(folder.id);
     const group = document.createElement("div");
     group.className = `history-group ${collapsed ? "collapsed" : ""}`;
@@ -764,11 +839,7 @@ function renderHistoryList() {
       const folderBtn = document.createElement("button");
       folderBtn.type = "button";
       folderBtn.className = "history-folder";
-      folderBtn.title = folder.path ? `${folder.name} — ${folder.path}` : folder.name;
       folderBtn.innerHTML = `
-        <svg class="folder-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-        </svg>
         <span class="history-folder-name">${escapeHtml(folder.name)}</span>
         <span class="history-folder-count">${folder.rooms.length}</span>
         <svg class="folder-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -790,31 +861,34 @@ function renderHistoryList() {
     items.className = "history-items";
     if (!folder.rooms.length) {
       const emptyFolder = document.createElement("div");
-      emptyFolder.className = "history-folder-empty";
-      emptyFolder.textContent = "No conversations in this folder yet";
+      emptyFolder.className = "wa-list-empty";
+      emptyFolder.textContent = "No conversations in this folder yet.";
       items.appendChild(emptyFolder);
     }
+
     for (const room of folder.rooms) {
       const wrap = document.createElement("div");
-      wrap.className = `history-thread-wrap ${room.id === state.currentRoomId ? "active" : ""}`;
+      wrap.className = `wa-row-wrap ${room.id === state.currentRoomId ? "active" : ""}`;
 
       const thread = document.createElement("button");
       thread.type = "button";
-      thread.className = "history-thread";
+      thread.className = "wa-row-btn";
       const last = room.last_message;
       const previewHtml = last
-        ? `<span class="thread-preview-sender">${escapeHtml(PARTICIPANTS[last.sender]?.name || last.sender)}:</span> ${escapeHtml(last.text)}`
+        ? `<span class="wa-row-sub-sender">${escapeHtml(PARTICIPANTS[last.sender]?.name || last.sender)}:</span> ${escapeHtml(last.text)}`
         : "No messages yet";
       const time = last?.timestamp ? formatTime(last.timestamp) : "";
       thread.innerHTML = `
-        <span class="thread-avatar">${escapeHtml(initials(room.name))}</span>
-        <span class="thread-main">
-          <span class="thread-row">
-            <span class="thread-name">${escapeHtml(room.name)}</span>
-            ${room.is_running ? '<span class="thread-running" title="Agents are replying"></span>' : ""}
-            ${time ? `<span class="thread-time">${escapeHtml(time)}</span>` : ""}
+        <span class="wa-row-avatar small-avatar">${escapeHtml(initials(room.name))}</span>
+        <span class="wa-row-content">
+          <span class="wa-row-top">
+            <span class="wa-row-name">${escapeHtml(room.name)}</span>
+            ${time ? `<span class="wa-row-time ${room.is_running ? "is-live" : ""}">${escapeHtml(time)}</span>` : ""}
           </span>
-          <span class="thread-preview">${previewHtml}</span>
+          <span class="wa-row-bottom">
+            <span class="wa-row-sub">${previewHtml}</span>
+            ${room.is_running ? '<span class="thread-running" title="Agents replying"></span>' : ""}
+          </span>
         </span>
       `;
       thread.addEventListener("click", () => {
@@ -824,18 +898,18 @@ function renderHistoryList() {
         }
         connectRoom(room.id);
         closeMobileSidebar();
-        closeMobileHistory();
+        closeMobileRight();
       });
 
       const actions = document.createElement("div");
-      actions.className = "thread-actions";
+      actions.className = "wa-row-hover-actions";
 
       const renameBtn = document.createElement("button");
       renameBtn.type = "button";
-      renameBtn.className = "thread-action-btn";
-      renameBtn.title = "Rename conversation";
+      renameBtn.className = "wa-mini-btn";
+      renameBtn.title = "Rename group";
       renameBtn.setAttribute("aria-label", `Rename ${room.name}`);
-      renameBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>`;
+      renameBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>`;
       renameBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         openRenameModal(room.id, room.name);
@@ -843,10 +917,10 @@ function renderHistoryList() {
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "thread-action-btn danger";
-      delBtn.title = "Delete conversation";
+      delBtn.className = "wa-mini-btn danger";
+      delBtn.title = "Delete group";
       delBtn.setAttribute("aria-label", `Delete ${room.name}`);
-      delBtn.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
+      delBtn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>`;
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         deleteRoom(room);
@@ -858,6 +932,7 @@ function renderHistoryList() {
       wrap.appendChild(actions);
       items.appendChild(wrap);
     }
+
     group.appendChild(items);
     el.historyList.appendChild(group);
   }
@@ -869,9 +944,11 @@ function connectRoom(roomId) {
   state.wsIntentionalClose = false;
   clearReplyTarget();
   el.noSessionState.classList.add("hidden");
+  el.activeChatShell.classList.remove("hidden");
   el.emptyFolderState.classList.add("hidden");
   el.composerWrap.classList.remove("hidden");
-  el.sessionQuickBar.classList.remove("hidden");
+  el.infoNoRoomNotice.classList.add("hidden");
+  el.infoContent.classList.remove("hidden");
   renderProjectList();
   renderHistoryList();
   updateRunControls();
@@ -988,6 +1065,7 @@ function connectRoom(roomId) {
 async function loadRoomsQuietly() {
   try {
     state.rooms = await api("/api/rooms");
+    updateRailBadge();
     renderProjectList();
     renderLandingFolders();
     renderHistoryList();
@@ -998,31 +1076,33 @@ async function loadRoomsQuietly() {
 
 function renderRoomHeader() {
   if (!state.room) return;
-  el.roomAvatar.textContent = initials(state.room.name);
-  el.roomTitle.textContent = state.room.name;
-  el.renameRoomBtn.classList.remove("hidden");
-  el.headerContextSep.classList.remove("hidden");
-  el.headerAgentStack.classList.remove("hidden");
   const s = state.room.settings;
+  const init = initials(state.room.name);
+  el.roomAvatar.textContent = init;
+  el.roomTitle.textContent = state.room.name;
+  el.infoGroupAvatar.textContent = init;
+  el.infoGroupName.textContent = state.room.name;
+  el.infoGroupMeta.textContent = `Group · 4 participants · ${
+    s.execution_mode === "parallel" ? "Parallel" : "Sequential"
+  } · ${s.max_followup_rounds} hop${s.max_followup_rounds === 1 ? "" : "s"}`;
+
   const projectName = state.room.project_name || "Unassigned project";
   el.roomProjectContext.textContent = `${projectName} · ${s.workspace_path}`;
-  el.modeBadge.classList.remove("hidden");
-  el.modeBadge.classList.toggle("badge-readonly", Boolean(s.read_only));
+
+  el.headerPermPill.classList.remove("hidden");
+  el.headerPermPill.classList.toggle("badge-readonly", Boolean(s.read_only));
+  el.headerPermText.textContent = s.read_only ? "Read Only" : "Read & Write";
   el.discussBtn.classList.remove("hidden");
-  el.modeBadge.textContent = `${s.read_only ? "Read Only" : "Read & Write"} · ${
-    s.restrict_to_workspace ? "Scoped" : "Any Folder"
-  } · ${s.execution_mode === "parallel" ? "Parallel" : "Sequential"} · Hops ${s.max_followup_rounds}`;
-  el.settingsSummaryBadge.textContent = `${s.execution_mode === "parallel" ? "Parallel" : "Sequential"} · ${
-    s.max_followup_rounds
-  } hop${s.max_followup_rounds === 1 ? "" : "s"}`;
   renderTypingSubtitle();
-  syncPresenceIndicators();
 }
 
 function syncPresenceIndicators() {
   const typingSet = new Set(state.typing || []);
-  document.querySelectorAll(".pill-btn[data-agent], .mini-agent[data-agent]").forEach((node) => {
-    node.classList.toggle("is-typing", typingSet.has(node.dataset.agent));
+  document.querySelectorAll(".wa-member-row[data-agent]").forEach((row) => {
+    const isTyping = typingSet.has(row.dataset.agent);
+    row.classList.toggle("is-typing", isTyping);
+    const status = row.querySelector(".wa-member-status");
+    if (status) status.textContent = isTyping ? "typing..." : "Online";
   });
 }
 
@@ -1030,7 +1110,7 @@ function renderTypingSubtitle() {
   syncPresenceIndicators();
   if (!state.room) return;
   if (!state.typing.length) {
-    el.typingSubtitle.textContent = "You, Antigravity, Codex, OpenCode";
+    el.typingSubtitle.textContent = "Antigravity, Codex, OpenCode, You";
     el.typingSubtitle.classList.remove("typing-active");
     return;
   }
@@ -1073,7 +1153,6 @@ function renderGlobalAccess() {
   el.globalAccessStatus.textContent = enabled
     ? "Enabled for all rooms and new sessions."
     : "Scoped / read-only default across rooms.";
-  el.globalAccessPill.textContent = enabled ? "Unrestricted" : "Scoped";
 }
 
 function renderPermissionMode(readOnly) {
@@ -1091,7 +1170,7 @@ function renderPermissionMode(readOnly) {
 function renderSettings() {
   if (!state.room) return;
   const s = state.room.settings;
-  el.roomProjectName.textContent = state.room.project_name || "Unassigned project";
+  el.roomProjectName.textContent = state.room.project_name || "Unassigned";
   el.workspacePathInput.value = s.workspace_path || "";
   el.extraPathsInput.value = (s.extra_workspace_paths || []).join("\n");
   el.execModeSelect.value = s.execution_mode;
@@ -1112,6 +1191,7 @@ async function setPermissionMode(readOnly) {
   const roomId = state.currentRoomId;
   el.readOnlyModeBtn.disabled = true;
   el.readWriteModeBtn.disabled = true;
+  el.headerPermPill.disabled = true;
   try {
     await api(`/api/rooms/${encodeURIComponent(roomId)}/settings`, {
       method: "PATCH",
@@ -1122,10 +1202,11 @@ async function setPermissionMode(readOnly) {
       renderRoomHeader();
       renderSettings();
     }
-    showToast(readOnly ? "Switched to Read Only mode." : "Switched to Read & Write mode.", "success", 2400);
+    showToast(readOnly ? "Read Only mode enabled" : "Read & Write mode enabled", "success", 2200);
   } catch (err) {
-    showToast(err.message || "Could not update agent file permissions.", "error");
+    showToast(err.message || "Could not update file permissions.", "error");
   } finally {
+    el.headerPermPill.disabled = false;
     updateRunControls();
   }
 }
@@ -1138,9 +1219,12 @@ function updateRunControls() {
   el.stopBtn.classList.toggle("hidden", !state.isRunning);
   el.readOnlyModeBtn.disabled = state.isRunning || noRoom;
   el.readWriteModeBtn.disabled = state.isRunning || noRoom;
+  el.headerPermPill.disabled = state.isRunning || noRoom;
   el.saveSettingsBtn.disabled = noRoom;
   el.resetSessionsBtn.disabled = noRoom;
   el.clearChatBtn.disabled = noRoom;
+  el.deleteRoomBtn.disabled = noRoom;
+  el.sendBtn.classList.toggle("has-text", el.messageInput.value.trim().length > 0);
 }
 
 function isNearBottom() {
@@ -1194,6 +1278,7 @@ function appendMessageBubble(msg, scrollToBottom) {
   const isContinuation = !dateChanged && state.lastRenderedSender === msg.sender && !msg.reply_to_id;
   state.lastRenderedSender = msg.sender;
 
+  const isUser = msg.sender === "user";
   const meta = PARTICIPANTS[msg.sender] || {
     name: msg.sender,
     handle: `@${msg.sender}`,
@@ -1201,7 +1286,7 @@ function appendMessageBubble(msg, scrollToBottom) {
     color: "#94a3b8",
   };
   const row = document.createElement("div");
-  row.className = `msg-row ${msg.sender === "user" ? "from-user" : "from-agent"} ${
+  row.className = `msg-row ${isUser ? "from-user" : "from-agent"} ${
     isContinuation ? "is-continuation" : "is-group-start"
   }`;
   row.dataset.msgId = msg.id;
@@ -1213,7 +1298,7 @@ function appendMessageBubble(msg, scrollToBottom) {
   if (msg.reply_to_id && state.room) {
     const quoted = state.room.messages.find((m) => m.id === msg.reply_to_id);
     if (quoted) {
-      const qMeta = PARTICIPANTS[quoted.sender] || { name: quoted.sender, color: "#25d366" };
+      const qMeta = PARTICIPANTS[quoted.sender] || { name: quoted.sender, color: "#00a884" };
       quoteHtml = `
         <div class="quote-box" data-jump-id="${escapeHtml(quoted.id)}" style="border-left-color:${qMeta.color}">
           <div class="quote-sender" style="color:${qMeta.color}">${escapeHtml(qMeta.name)}</div>
@@ -1226,31 +1311,39 @@ function appendMessageBubble(msg, scrollToBottom) {
   const roundLabel =
     msg.round_index > 0 ? `<span class="round-pill">follow-up #${msg.round_index}</span>` : "";
 
-  const ticksHtml =
-    msg.sender === "user"
-      ? `<span class="msg-ticks" title="Sent"><svg viewBox="0 0 18 12" width="14" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L10.5 2"/><path d="M6.5 6.5l3.2 3.2L16 2"/></svg></span>`
-      : "";
+  const ticksHtml = isUser
+    ? `<span class="msg-ticks" title="Delivered"><svg viewBox="0 0 18 12" width="15" height="10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L10.5 2"/><path d="M6.5 6.5l3.2 3.2L16 2"/></svg></span>`
+    : "";
 
-  const avatarHtml =
-    msg.sender === "user"
-      ? ""
-      : isContinuation
-        ? `<div class="msg-avatar-spacer" aria-hidden="true"></div>`
-        : `<div class="msg-avatar" style="color:${meta.color};border-color:${meta.color}66;background:${meta.color}22">${escapeHtml(meta.short || initials(meta.name))}</div>`;
-
-  const headerHtml = isContinuation
+  const avatarHtml = isUser
     ? ""
-    : `<div class="bubble-header">
-        <span class="sender-name" style="color:${meta.color}">${escapeHtml(meta.name)}</span>
-        ${msg.sender !== "user" && meta.handle ? `<span class="sender-handle">${escapeHtml(meta.handle)}</span>` : ""}
-      </div>`;
+    : isContinuation
+      ? `<div class="msg-avatar-spacer" aria-hidden="true"></div>`
+      : `<div class="msg-avatar" style="color:${meta.color};background:${meta.color}24">${escapeHtml(meta.short || initials(meta.name))}</div>`;
+
+  // Authentic curved WhatsApp speech-bubble tail on the first message of each group
+  const tailHtml = isContinuation
+    ? ""
+    : isUser
+      ? `<svg class="bubble-tail" viewBox="0 0 8 13" aria-hidden="true"><path fill="currentColor" d="M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z"></path></svg>`
+      : `<svg class="bubble-tail" viewBox="0 0 8 13" aria-hidden="true"><path fill="currentColor" d="M1.533 3.568L8 12.193V1H2.812C1.042 1 .474 2.156 1.533 3.568z"></path></svg>`;
+
+  // In WhatsApp group chats, incoming bubbles show Sender + ~@handle; outgoing green bubbles skip sender header
+  const headerHtml =
+    isUser || isContinuation
+      ? ""
+      : `<div class="bubble-header">
+          <span class="sender-name" style="color:${meta.color}">${escapeHtml(meta.name)}</span>
+          ${meta.handle ? `<span class="sender-handle">~ ${escapeHtml(meta.handle)}</span>` : ""}
+        </div>`;
 
   row.innerHTML = `
     ${avatarHtml}
     <div class="bubble ${msg.is_error ? "is-error" : ""}">
+      ${tailHtml}
       <div class="bubble-actions">
         <button type="button" class="bubble-action-btn copy-msg-btn" title="Copy message">Copy</button>
-        <button type="button" class="bubble-action-btn reply-btn" title="Quote reply">Reply</button>
+        <button type="button" class="bubble-action-btn reply-btn" title="Reply">Reply</button>
       </div>
       ${headerHtml}
       ${quoteHtml}
@@ -1268,12 +1361,12 @@ function appendMessageBubble(msg, scrollToBottom) {
     const btn = e.currentTarget;
     const ok = await copyText(msg.text);
     if (ok) {
-      btn.textContent = "Copied!";
+      btn.textContent = "Copied";
       setTimeout(() => {
         btn.textContent = "Copy";
       }, 1200);
     } else {
-      showToast("Could not copy to clipboard.", "error");
+      showToast("Could not copy message.", "error");
     }
   });
 
@@ -1287,12 +1380,12 @@ function appendMessageBubble(msg, scrollToBottom) {
       if (!block) return;
       const ok = await copyText(block.code);
       if (ok) {
-        btn.textContent = "Copied!";
+        btn.textContent = "Copied";
         setTimeout(() => {
           btn.textContent = "Copy";
         }, 1200);
       } else {
-        showToast("Could not copy code block.", "error");
+        showToast("Could not copy code.", "error");
       }
     });
   });
@@ -1323,8 +1416,10 @@ function jumpToMessage(msgId) {
 
 function setReplyTarget(msg) {
   state.replyToId = msg.id;
-  const meta = PARTICIPANTS[msg.sender] || { name: msg.sender };
-  el.replyBannerSender.textContent = `Replying to ${meta.name}`;
+  const meta = PARTICIPANTS[msg.sender] || { name: msg.sender, color: "#00a884" };
+  el.replyBannerBar.style.background = meta.color;
+  el.replyBannerSender.style.color = meta.color;
+  el.replyBannerSender.textContent = meta.name;
   el.replyBannerText.textContent = msg.text;
   el.replyBanner.classList.remove("hidden");
   el.messageInput.focus();
@@ -1339,11 +1434,10 @@ function sendMessage() {
   const text = el.messageInput.value.trim();
   if (!text || state.isRunning) return;
   if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-    showToast("Connection is not ready yet. Please wait a moment.", "error");
+    showToast("Connection is not ready yet.", "error");
     return;
   }
   state.isRunning = true;
-  updateRunControls();
   state.ws.send(
     JSON.stringify({
       type: "send_message",
@@ -1355,6 +1449,7 @@ function sendMessage() {
   el.messageInput.style.height = "auto";
   clearReplyTarget();
   hideMentionPopup();
+  updateRunControls();
 }
 
 function insertTextAtCursor(snippet) {
@@ -1373,6 +1468,7 @@ function insertTextAtCursor(snippet) {
   input.dispatchEvent(new Event("input"));
   input.focus();
   closeMobileSidebar();
+  closeMobileRight();
 }
 
 function updateMentionPopup() {
@@ -1405,7 +1501,7 @@ function renderMentionPopup() {
     div.className = `mention-option ${idx === state.mentionIndex ? "active" : ""}`;
     div.setAttribute("role", "option");
     div.setAttribute("aria-selected", String(idx === state.mentionIndex));
-    div.innerHTML = `<span style="color:${item.color};font-weight:700">${item.handle}</span><span style="color:var(--text-secondary)">${item.label}</span>`;
+    div.innerHTML = `<span style="color:${item.color};font-weight:600">${item.handle}</span><span style="color:var(--wa-text-sec)">${item.label}</span>`;
     div.addEventListener("mousedown", (e) => {
       e.preventDefault();
       insertMention(item.handle);
@@ -1430,15 +1526,11 @@ function insertMention(handle) {
   const pos = state.mentionQueryStart + handle.length + 1;
   el.messageInput.setSelectionRange(pos, pos);
   hideMentionPopup();
+  el.messageInput.dispatchEvent(new Event("input"));
   el.messageInput.focus();
 }
 
-// ============ Modals & Accordions ============
-function setAccordionOpen(btn, drawer, open) {
-  btn.setAttribute("aria-expanded", String(open));
-  drawer.classList.toggle("hidden", !open);
-}
-
+// ============ Modals ============
 function showModalError(errorEl, message) {
   if (!message) {
     errorEl.textContent = "";
@@ -1489,10 +1581,11 @@ async function deleteRoom(room) {
   if (!confirm(`Delete "${room.name}"? This cannot be undone.`)) return;
   try {
     await api(`/api/rooms/${encodeURIComponent(room.id)}`, { method: "DELETE" });
-    showToast(`Deleted "${room.name}".`, "info");
+    showToast(`Deleted "${room.name}"`, "info");
     const wasCurrent = state.currentRoomId === room.id;
     const folderId = room.project_id || state.activeFolderId;
     state.rooms = await api("/api/rooms");
+    updateRailBadge();
     if (wasCurrent) {
       const remaining = folderId ? getRoomsForProject(folderId) : [];
       if (remaining.length) {
@@ -1508,17 +1601,50 @@ async function deleteRoom(room) {
       renderHistoryList();
     }
   } catch (err) {
-    showToast(err.message || "Could not delete conversation.", "error");
+    showToast(err.message || "Could not delete group.", "error");
   }
 }
 
 // ============ Event Listeners ============
-el.brandHomeBtn.addEventListener("click", () => {
+el.railFoldersBtn.addEventListener("click", () => setLeftSettingsOpen(false));
+el.railSettingsBtn.addEventListener("click", () => {
+  const isOpen = !el.leftSettingsView.classList.contains("hidden");
+  setLeftSettingsOpen(!isOpen);
+});
+el.leftSettingsBtn.addEventListener("click", () => setLeftSettingsOpen(true));
+el.closeLeftSettingsBtn.addEventListener("click", () => setLeftSettingsOpen(false));
+
+el.railHomeBtn.addEventListener("click", () => {
+  setLeftSettingsOpen(false);
   showNoSessionSelected();
   closeMobileSidebar();
 });
 
-document.querySelectorAll(".pill-btn[data-mention], .quick-mention-chip[data-mention]").forEach((btn) => {
+el.folderSearchInput.addEventListener("input", () => {
+  state.folderQuery = el.folderSearchInput.value;
+  renderProjectList();
+});
+
+el.folderSearchClear.addEventListener("click", () => {
+  el.folderSearchInput.value = "";
+  state.folderQuery = "";
+  renderProjectList();
+  el.folderSearchInput.focus();
+});
+
+document.querySelectorAll("[data-folder-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.folderFilter = btn.dataset.folderFilter;
+    document.querySelectorAll("[data-folder-filter]").forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    renderProjectList();
+  });
+});
+
+document.querySelectorAll(".wa-mention-chip[data-mention], .clickable-member[data-mention]").forEach((btn) => {
   btn.addEventListener("click", () => insertTextAtCursor(btn.dataset.mention));
 });
 
@@ -1531,17 +1657,35 @@ document.querySelectorAll(".quick-prompt-chip[data-prompt]").forEach((btn) => {
   });
 });
 
-el.settingsToggleBtn.addEventListener("click", () => {
-  const isOpen = el.settingsToggleBtn.getAttribute("aria-expanded") === "true";
-  setAccordionOpen(el.settingsToggleBtn, el.sessionSettingsDrawer, !isOpen);
-  if (!isOpen) setAccordionOpen(el.globalSettingsToggleBtn, el.globalSettingsDrawer, false);
+el.mentionToggleBtn.addEventListener("click", () => {
+  const open = el.composerMentionBar.classList.toggle("hidden") === false;
+  el.mentionToggleBtn.setAttribute("aria-expanded", String(open));
 });
 
-el.globalSettingsToggleBtn.addEventListener("click", () => {
-  const isOpen = el.globalSettingsToggleBtn.getAttribute("aria-expanded") === "true";
-  setAccordionOpen(el.globalSettingsToggleBtn, el.globalSettingsDrawer, !isOpen);
-  if (!isOpen) setAccordionOpen(el.settingsToggleBtn, el.sessionSettingsDrawer, false);
+el.headerPermPill.addEventListener("click", () => {
+  if (!state.room) return;
+  setPermissionMode(!state.room.settings.read_only);
 });
+
+el.chatHeaderProfileBtn.addEventListener("click", () => {
+  if (!state.currentRoomId) return;
+  const openOnInfo = isRightDrawerVisible() && state.rightTab === "info";
+  setRightDrawerVisible(!openOnInfo, "info");
+});
+
+el.historyToggle.addEventListener("click", () => {
+  const openOnChats = isRightDrawerVisible() && state.rightTab === "chats";
+  setRightDrawerVisible(!openOnChats, "chats");
+});
+
+el.groupInfoToggle.addEventListener("click", () => {
+  const openOnInfo = isRightDrawerVisible() && state.rightTab === "info";
+  setRightDrawerVisible(!openOnInfo, "info");
+});
+
+el.rightDrawerCloseBtn.addEventListener("click", () => setRightDrawerVisible(false));
+el.tabChatsBtn.addEventListener("click", () => setRightTab("chats"));
+el.tabInfoBtn.addEventListener("click", () => setRightTab("info"));
 
 [
   el.workspacePathInput,
@@ -1580,7 +1724,8 @@ el.scrollBottomBtn.addEventListener("click", () => {
 
 el.messageInput.addEventListener("input", () => {
   el.messageInput.style.height = "auto";
-  el.messageInput.style.height = `${Math.min(el.messageInput.scrollHeight, 150)}px`;
+  el.messageInput.style.height = `${Math.min(el.messageInput.scrollHeight, 140)}px`;
+  el.sendBtn.classList.toggle("has-text", el.messageInput.value.trim().length > 0);
   updateMentionPopup();
 });
 
@@ -1638,13 +1783,13 @@ el.globalAccessCheckbox.addEventListener("change", async () => {
     }
     showToast(
       enabled
-        ? "Global access enabled across all rooms."
-        : "Global defaults switched to scoped / read-only.",
+        ? "Global access enabled across all rooms"
+        : "Global defaults switched to scoped / read-only",
       "success"
     );
   } catch (err) {
     el.globalAccessCheckbox.checked = !enabled;
-    showToast(err.message || "Could not update global access settings.", "error");
+    showToast(err.message || "Could not update global settings.", "error");
   }
 });
 
@@ -1684,9 +1829,9 @@ el.saveSettingsBtn.addEventListener("click", async () => {
     setTimeout(() => {
       el.saveSettingsBtn.textContent = prevText;
     }, 1400);
-    showToast("Session settings saved.", "success", 2400);
+    showToast("Session settings saved", "success", 2200);
   } catch (err) {
-    showToast(err.message || "Could not save room settings.", "error");
+    showToast(err.message || "Could not save settings.", "error");
   } finally {
     updateRunControls();
   }
@@ -1701,9 +1846,9 @@ el.resetSessionsBtn.addEventListener("click", async () => {
     await api(`/api/rooms/${encodeURIComponent(state.currentRoomId)}/reset-sessions`, {
       method: "POST",
     });
-    showToast("Agent CLI sessions reset. Next turn starts fresh.", "success");
+    showToast("Agent CLI sessions reset", "success");
   } catch (err) {
-    showToast(err.message || "Could not reset CLI sessions.", "error");
+    showToast(err.message || "Could not reset sessions.", "error");
   }
 });
 
@@ -1714,10 +1859,15 @@ el.clearChatBtn.addEventListener("click", async () => {
     await api(`/api/rooms/${encodeURIComponent(state.currentRoomId)}/clear-messages`, {
       method: "POST",
     });
-    showToast("Conversation cleared.", "info");
+    showToast("Chat cleared", "info");
   } catch (err) {
-    showToast(err.message || "Could not clear messages.", "error");
+    showToast(err.message || "Could not clear chat.", "error");
   }
+});
+
+el.deleteRoomBtn.addEventListener("click", () => {
+  if (!state.room) return;
+  deleteRoom(state.room);
 });
 
 el.newRoomBtn.addEventListener("click", () => openNewRoomModal());
@@ -1727,7 +1877,7 @@ el.historyNewSessionBtn.addEventListener("click", () => openNewRoomModal(state.a
 el.addProjectBtn.addEventListener("click", () => openNewProjectModal());
 el.landingAddFolderBtn.addEventListener("click", () => openNewProjectModal());
 el.landingOpenFoldersBtn.addEventListener("click", () => {
-  closeMobileHistory();
+  closeMobileRight();
   document.body.classList.add("sidebar-open");
 });
 
@@ -1751,7 +1901,7 @@ el.newRoomForm.addEventListener("submit", async (e) => {
   const name = el.newRoomName.value.trim();
   const projectId = el.newRoomProject.value;
   if (!name) {
-    showModalError(el.newRoomError, "Please enter a session name.");
+    showModalError(el.newRoomError, "Please enter a group name.");
     el.newRoomName.focus();
     return;
   }
@@ -1771,11 +1921,11 @@ el.newRoomForm.addEventListener("submit", async (e) => {
     state.selectedProjectId = created.project_id;
     state.historyScope = "folder";
     await loadRooms(created.id);
-    if (!mobileQuery.matches) setHistoryPanelVisible(true);
+    if (!mobileQuery.matches) setRightDrawerVisible(true, "chats");
     closeMobileSidebar();
-    showToast(`Created "${created.name}".`, "success", 2400);
+    showToast(`Created "${created.name}"`, "success", 2200);
   } catch (err) {
-    showModalError(el.newRoomError, err.message || "Could not create session.");
+    showModalError(el.newRoomError, err.message || "Could not create group.");
   } finally {
     el.createRoomConfirmBtn.disabled = false;
   }
@@ -1810,9 +1960,9 @@ el.newProjectForm.addEventListener("submit", async (e) => {
     renderSessionProjectOptions(created.id);
     renderHistoryList();
     openProjectFolder(created.id);
-    showToast(`Added folder "${created.name}".`, "success", 2400);
+    showToast(`Added folder "${created.name}"`, "success", 2200);
   } catch (err) {
-    showModalError(el.newProjectError, err.message || "Could not add folder. Check the folder path.");
+    showModalError(el.newProjectError, err.message || "Could not add folder. Check the path.");
   } finally {
     el.createProjectBtn.disabled = false;
   }
@@ -1824,7 +1974,7 @@ el.renameRoomForm.addEventListener("submit", async (e) => {
   const nextName = el.renameRoomInput.value.trim();
   if (!roomId) return;
   if (!nextName) {
-    showModalError(el.renameRoomError, "Please enter a session name.");
+    showModalError(el.renameRoomError, "Please enter a group name.");
     el.renameRoomInput.focus();
     return;
   }
@@ -1841,9 +1991,9 @@ el.renameRoomForm.addEventListener("submit", async (e) => {
     }
     await loadRoomsQuietly();
     closeAllModals();
-    showToast(`Renamed to "${nextName}".`, "success", 2400);
+    showToast(`Renamed to "${nextName}"`, "success", 2200);
   } catch (err) {
-    showModalError(el.renameRoomError, err.message || "Could not rename session.");
+    showModalError(el.renameRoomError, err.message || "Could not rename group.");
   } finally {
     el.confirmRenameBtn.disabled = false;
   }
@@ -1875,52 +2025,31 @@ function closeMobileSidebar() {
   document.body.classList.remove("sidebar-open");
 }
 
-function closeMobileHistory() {
-  document.body.classList.remove("history-open");
-}
-
-function syncHistoryToggle() {
-  const expanded = mobileQuery.matches
-    ? document.body.classList.contains("history-open")
-    : !document.body.classList.contains("history-collapsed");
-  el.historyToggle.setAttribute("aria-expanded", String(expanded));
+function closeMobileRight() {
+  document.body.classList.remove("right-open");
 }
 
 el.sidebarToggle.addEventListener("click", () => {
-  closeMobileHistory();
+  closeMobileRight();
   document.body.classList.toggle("sidebar-open");
 });
 
-el.historyToggle.addEventListener("click", () => {
-  if (mobileQuery.matches) {
-    closeMobileSidebar();
-    document.body.classList.toggle("history-open");
-  } else {
-    document.body.classList.toggle("history-collapsed");
-  }
-  syncHistoryToggle();
-});
-
-el.historyCloseBtn.addEventListener("click", () => {
-  setHistoryPanelVisible(false);
-});
-
 el.sidebarOverlay.addEventListener("click", closeMobileSidebar);
-el.historyOverlay.addEventListener("click", closeMobileHistory);
+el.rightOverlay.addEventListener("click", closeMobileRight);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeAllModals();
     closeMobileSidebar();
-    closeMobileHistory();
+    closeMobileRight();
   }
 });
 
 mobileQuery.addEventListener?.("change", () => {
   closeMobileSidebar();
-  closeMobileHistory();
-  syncHistoryToggle();
+  closeMobileRight();
+  syncRightToggleState();
 });
 
-syncHistoryToggle();
+syncRightToggleState();
 loadRooms();
