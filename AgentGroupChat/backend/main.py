@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
+import mimetypes
 import os
+import re
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
@@ -15,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from .models import (
     ALL_AGENTS,
     PARTICIPANT_META,
+    Attachment,
     CreateProjectRequest,
     CreateRoomRequest,
     GlobalAccessSettings,
@@ -23,13 +29,19 @@ from .models import (
     Room,
     UpdateGlobalAccessRequest,
     UpdateRoomSettingsRequest,
+    UploadAttachmentRequest,
 )
 from .orchestrator import ChatOrchestrator, parse_mentions, resolve_user_targets
 from .store import GlobalSettingsStore, ProjectStore, RoomStore, _path_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data" / "rooms"
+UPLOADS_DIR = BASE_DIR / "data" / "uploads"
 FRONTEND_DIR = BASE_DIR / "frontend"
+
+MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MB
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico", ".avif"}
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 store = RoomStore(DATA_DIR)
 project_store = ProjectStore(BASE_DIR / "data" / "projects.json")
@@ -369,6 +381,88 @@ async def clear_messages(room_id: str) -> dict:
     return {"ok": True}
 
 
+def _safe_room_dir_name(room_id: str) -> str:
+    safe = "".join(ch for ch in room_id if ch.isalnum() or ch in ("-", "_"))
+    if not safe:
+        raise HTTPException(status_code=400, detail="Invalid room id.")
+    return safe
+
+
+def _sanitize_filename(raw_name: str) -> str:
+    base = Path(raw_name).name.strip()
+    cleaned = _SAFE_FILENAME_RE.sub("_", base).strip("._")
+    if not cleaned:
+        return "file"
+    return cleaned[:120]
+
+
+@app.post("/api/rooms/{room_id}/attachments")
+async def upload_attachment(room_id: str, req: UploadAttachmentRequest) -> dict:
+    room = get_cached_room(room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    b64_payload = req.content_base64.strip()
+    if "," in b64_payload and b64_payload.startswith("data:"):
+        b64_payload = b64_payload.split(",", 1)[1]
+
+    try:
+        raw_bytes = base64.b64decode(b64_payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Invalid base64 file content.") from exc
+
+    if len(raw_bytes) > MAX_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 15 MB limit.")
+
+    safe_room = _safe_room_dir_name(room_id)
+    original_name = Path(req.name).name.strip() or "file"
+    safe_name = _sanitize_filename(original_name)
+    att_id = uuid4().hex[:12]
+    stored_name = f"{att_id}_{safe_name}"
+
+    room_upload_dir = (UPLOADS_DIR / safe_room).resolve()
+    room_upload_dir.mkdir(parents=True, exist_ok=True)
+    dest_path = (room_upload_dir / stored_name).resolve()
+    if room_upload_dir not in dest_path.parents:
+        raise HTTPException(status_code=400, detail="Invalid attachment filename.")
+
+    tmp_path = dest_path.with_suffix(dest_path.suffix + ".tmp")
+    tmp_path.write_bytes(raw_bytes)
+    os.replace(tmp_path, dest_path)
+
+    guessed_mime, _ = mimetypes.guess_type(original_name)
+    mime_type = (req.mime_type or "").strip() or guessed_mime or "application/octet-stream"
+    ext = Path(original_name).suffix.lower()
+    is_image = mime_type.startswith("image/") or ext in _IMAGE_EXTS
+
+    attachment = Attachment(
+        id=att_id,
+        name=original_name,
+        stored_name=stored_name,
+        mime_type=mime_type,
+        size=len(raw_bytes),
+        is_image=is_image,
+        url=f"/api/rooms/{safe_room}/attachments/{stored_name}",
+        local_path=str(dest_path),
+    )
+    return attachment.model_dump()
+
+
+@app.get("/api/rooms/{room_id}/attachments/{stored_name}")
+async def get_attachment(room_id: str, stored_name: str) -> FileResponse:
+    safe_room = _safe_room_dir_name(room_id)
+    if Path(stored_name).name != stored_name or "/" in stored_name or "\\" in stored_name:
+        raise HTTPException(status_code=400, detail="Invalid attachment name.")
+
+    room_upload_dir = (UPLOADS_DIR / safe_room).resolve()
+    file_path = (room_upload_dir / stored_name).resolve()
+    if room_upload_dir not in file_path.parents or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Attachment not found.")
+
+    guessed_mime, _ = mimetypes.guess_type(str(file_path))
+    return FileResponse(file_path, media_type=guessed_mime or "application/octet-stream")
+
+
 @app.delete("/api/rooms/{room_id}")
 async def delete_room(room_id: str) -> dict:
     if orchestrator.is_running(room_id):
@@ -425,7 +519,28 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
 
             if action == "send_message":
                 text = str(payload.get("text") or "").strip()
-                if not text:
+                raw_attachments = payload.get("attachments") or []
+                valid_attachments: list[Attachment] = []
+                if isinstance(raw_attachments, list):
+                    safe_room = _safe_room_dir_name(room_id)
+                    room_upload_dir = (UPLOADS_DIR / safe_room).resolve()
+                    for item in raw_attachments:
+                        if not isinstance(item, dict):
+                            continue
+                        try:
+                            att = Attachment.model_validate(item)
+                        except Exception:
+                            continue
+                        if Path(att.stored_name).name != att.stored_name:
+                            continue
+                        disk_file = (room_upload_dir / att.stored_name).resolve()
+                        if room_upload_dir in disk_file.parents and disk_file.is_file():
+                            att.local_path = str(disk_file)
+                            att.url = f"/api/rooms/{safe_room}/attachments/{att.stored_name}"
+                            att.size = disk_file.stat().st_size
+                            valid_attachments.append(att)
+
+                if not text and not valid_attachments:
                     continue
                 if orchestrator.is_running(room_id):
                     await websocket.send_json(
@@ -447,6 +562,7 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
                         text=text,
                         reply_to_id=reply_to_id,
                         mentions=parse_mentions(text),
+                        attachments=valid_attachments,
                         round_index=0,
                     )
                     room.messages.append(user_msg)

@@ -278,6 +278,19 @@
           </button>
         </div>
 
+        <!-- Drop Overlay for Drag & Drop Files/Images -->
+        <div id="chatDropOverlay" class="wa-drop-overlay hidden" aria-hidden="true">
+          <div class="wa-drop-card">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <strong>Drop files or images here</strong>
+            <span>They will be attached to your message</span>
+          </div>
+        </div>
+
         <!-- Reply-to Banner (WhatsApp Style) -->
         <div id="replyBanner" class="wa-reply-banner hidden">
           <div class="wa-reply-card">
@@ -294,6 +307,37 @@
         <footer id="composerWrap" class="wa-composer-wrap hidden">
           <div id="mentionPopup" class="mention-popup hidden" role="listbox" aria-label="Mention suggestions"></div>
 
+          <!-- WhatsApp + Attachment Popover Menu -->
+          <div id="attachMenu" class="wa-attach-menu hidden" role="menu" aria-label="Attach files">
+            <button id="attachImageOption" class="wa-attach-option" type="button" role="menuitem">
+              <span class="wa-attach-icon icon-photo">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </span>
+              <span>Photos &amp; images</span>
+            </button>
+            <button id="attachFileOption" class="wa-attach-option" type="button" role="menuitem">
+              <span class="wa-attach-icon icon-doc">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+              </span>
+              <span>Document / File</span>
+            </button>
+          </div>
+
+          <input id="imageFileInput" class="hidden" type="file" accept="image/*" multiple />
+          <input id="docFileInput" class="hidden" type="file" multiple />
+
+          <!-- Staged Attachment Previews -->
+          <div id="attachmentPreviewBar" class="wa-attachment-tray hidden"></div>
+
           <div id="composerMentionBar" class="wa-mention-bar hidden">
             <button class="wa-mention-chip chip-all" type="button" data-mention="@all">@all</button>
             <button class="wa-mention-chip chip-agy" type="button" data-mention="@agy">@agy · Antigravity</button>
@@ -302,8 +346,13 @@
           </div>
 
           <div class="wa-composer">
+            <button id="attachBtn" class="wa-icon-btn wa-attach-btn" type="button" title="Attach file or image" aria-label="Attach file or image" aria-expanded="false" aria-haspopup="menu">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14"></path>
+              </svg>
+            </button>
             <button id="mentionToggleBtn" class="wa-icon-btn" type="button" title="Tag an AI agent (@)" aria-label="Tag an AI agent" aria-expanded="false">
-              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="4"></circle>
                 <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"></path>
               </svg>
@@ -587,6 +636,30 @@
         <button id="confirmRenameBtn" class="btn btn-primary" type="submit">Save</button>
       </div>
     </form>
+  </div>
+
+  <!-- Full-Screen WhatsApp Image Lightbox -->
+  <div id="imageLightbox" class="wa-lightbox hidden" role="dialog" aria-modal="true" aria-label="Image preview">
+    <div class="wa-lightbox-bar">
+      <span id="lightboxTitle" class="wa-lightbox-title">Image</span>
+      <div class="wa-lightbox-actions">
+        <a id="lightboxDownload" class="wa-icon-btn" href="#" download title="Download image" aria-label="Download image">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </a>
+        <button id="lightboxCloseBtn" class="wa-icon-btn" type="button" title="Close" aria-label="Close image preview">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="wa-lightbox-stage">
+      <img id="lightboxImg" src="" alt="" />
+    </div>
   </div>
 
   <!-- Toast Notifications -->

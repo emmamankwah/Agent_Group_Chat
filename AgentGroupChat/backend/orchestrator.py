@@ -55,6 +55,12 @@ def extract_pointed_dirs(room: Room, messages: list[Message]) -> list[str]:
     for configured in room.settings.extra_workspace_paths:
         _add_if_dir(configured)
 
+    # Always grant read access to directories containing files/images uploaded directly into chat.
+    for msg in messages:
+        for att in msg.attachments:
+            if att.local_path:
+                _add_if_dir(att.local_path)
+
     if not room.settings.restrict_to_workspace:
         for msg in messages:
             for match in _QUOTED_WIN_PATH_RE.finditer(msg.text):
@@ -157,9 +163,23 @@ def build_agent_prompt(
         if msg.reply_to_id and msg.reply_to_id in msg_by_id:
             quoted = msg_by_id[msg.reply_to_id]
             q_name = PARTICIPANT_META[quoted.sender]["name"]
-            q_snippet = quoted.text.replace("\n", " ")[:90]
+            q_raw = quoted.text or (", ".join(a.name for a in quoted.attachments) if quoted.attachments else "")
+            q_snippet = q_raw.replace("\n", " ")[:90]
             prefix += f' (replying to {q_name}: "{q_snippet}")'
-        transcript_lines.append(f"{prefix}: {msg.text}")
+        body_text = msg.text.strip()
+        if msg.attachments:
+            att_lines = []
+            for att in msg.attachments:
+                kind = "image" if att.is_image else "file"
+                size_kb = max(1, round(att.size / 1024)) if att.size else 0
+                size_part = f", {size_kb} KB" if size_kb else ""
+                path_part = f" -> {att.local_path}" if att.local_path else ""
+                att_lines.append(f"  - [{kind}] {att.name} ({att.mime_type}{size_part}){path_part}")
+            att_block = "Attached files (inspect directly on disk if needed):\n" + "\n".join(att_lines)
+            line = f"{prefix}: {body_text}\n{att_block}" if body_text else f"{prefix}:\n{att_block}"
+        else:
+            line = f"{prefix}: {body_text}"
+        transcript_lines.append(line)
 
     transcript = "\n".join(transcript_lines) if transcript_lines else "(Continue the group discussion.)"
 

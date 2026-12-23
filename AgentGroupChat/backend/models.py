@@ -56,15 +56,37 @@ class RoomSettings(BaseModel):
     turn_timeout_seconds: int = Field(default=180, ge=15, le=900)
 
 
+class Attachment(BaseModel):
+    """A file or image uploaded and attached to a chat message."""
+
+    id: str = Field(default_factory=lambda: uuid4().hex[:12])
+    name: str = Field(min_length=1, max_length=255)
+    stored_name: str = Field(min_length=1, max_length=300)
+    mime_type: str = "application/octet-stream"
+    size: int = 0
+    is_image: bool = False
+    url: str = ""
+    local_path: str = ""
+
+
+class UploadAttachmentRequest(BaseModel):
+    """Base64 upload payload for attaching a file or image to a room."""
+
+    name: str = Field(min_length=1, max_length=255)
+    mime_type: str = "application/octet-stream"
+    content_base64: str = Field(min_length=1)
+
+
 class Message(BaseModel):
     """A single chat bubble in a group room."""
 
     id: str = Field(default_factory=lambda: uuid4().hex[:12])
     sender: SenderId
-    text: str
+    text: str = ""
     timestamp: str = Field(default_factory=utc_now_iso)
     reply_to_id: str | None = None
     mentions: list[str] = Field(default_factory=list)
+    attachments: list[Attachment] = Field(default_factory=list)
     round_index: int = 0
     is_error: bool = False
 

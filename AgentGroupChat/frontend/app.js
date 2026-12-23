@@ -40,6 +40,8 @@ const state = {
   settingsDirty: false,
   lastRenderedDateKey: null,
   lastRenderedSender: null,
+  pendingAttachments: [], // [{ tempId, name, size, mime_type, is_image, previewUrl, uploading, attachment }]
+  dragDepth: 0,
 };
 
 const el = {
@@ -86,6 +88,19 @@ const el = {
   cancelReplyBtn: document.getElementById("cancelReplyBtn"),
   composerWrap: document.getElementById("composerWrap"),
   mentionPopup: document.getElementById("mentionPopup"),
+  attachBtn: document.getElementById("attachBtn"),
+  attachMenu: document.getElementById("attachMenu"),
+  attachImageOption: document.getElementById("attachImageOption"),
+  attachFileOption: document.getElementById("attachFileOption"),
+  imageFileInput: document.getElementById("imageFileInput"),
+  docFileInput: document.getElementById("docFileInput"),
+  attachmentPreviewBar: document.getElementById("attachmentPreviewBar"),
+  chatDropOverlay: document.getElementById("chatDropOverlay"),
+  imageLightbox: document.getElementById("imageLightbox"),
+  lightboxTitle: document.getElementById("lightboxTitle"),
+  lightboxDownload: document.getElementById("lightboxDownload"),
+  lightboxCloseBtn: document.getElementById("lightboxCloseBtn"),
+  lightboxImg: document.getElementById("lightboxImg"),
   composerMentionBar: document.getElementById("composerMentionBar"),
   mentionToggleBtn: document.getElementById("mentionToggleBtn"),
   messageInput: document.getElementById("messageInput"),
@@ -356,6 +371,165 @@ function formatDateLabel(iso) {
   }
 }
 
+function formatFileSize(bytes) {
+  if (!bytes || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace(/\.0$/, "")} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fileExtBadge(name) {
+  const parts = String(name || "").split(".");
+  if (parts.length < 2) return "FILE";
+  return parts[parts.length - 1].slice(0, 4).toUpperCase();
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function setAttachMenuOpen(open) {
+  el.attachMenu.classList.toggle("hidden", !open);
+  el.attachBtn.setAttribute("aria-expanded", String(open));
+}
+
+function clearPendingAttachments() {
+  for (const item of state.pendingAttachments) {
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  }
+  state.pendingAttachments = [];
+  renderAttachmentPreviewBar();
+}
+
+function renderAttachmentPreviewBar() {
+  el.attachmentPreviewBar.innerHTML = "";
+  if (!state.pendingAttachments.length) {
+    el.attachmentPreviewBar.classList.add("hidden");
+    updateRunControls();
+    return;
+  }
+  el.attachmentPreviewBar.classList.remove("hidden");
+
+  for (const item of state.pendingAttachments) {
+    const card = document.createElement("div");
+    card.className = `wa-pending-item ${item.is_image ? "is-image" : "is-doc"} ${
+      item.uploading ? "is-uploading" : ""
+    }`;
+
+    if (item.is_image) {
+      const src = item.previewUrl || item.attachment?.url || "";
+      card.innerHTML = `<img class="wa-pending-thumb" src="${escapeHtml(src)}" alt="${escapeHtml(item.name)}" title="${escapeHtml(item.name)}" />`;
+    } else {
+      card.innerHTML = `
+        <span class="wa-pending-doc-badge">${escapeHtml(fileExtBadge(item.name))}</span>
+        <span class="wa-pending-doc-meta">
+          <span class="wa-pending-doc-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+          <span class="wa-pending-doc-size">${item.uploading ? "Uploading..." : escapeHtml(formatFileSize(item.size))}</span>
+        </span>
+      `;
+    }
+
+    const rmBtn = document.createElement("button");
+    rmBtn.type = "button";
+    rmBtn.className = "wa-pending-remove";
+    rmBtn.title = "Remove attachment";
+    rmBtn.setAttribute("aria-label", `Remove ${item.name}`);
+    rmBtn.textContent = "✕";
+    rmBtn.addEventListener("click", () => {
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      state.pendingAttachments = state.pendingAttachments.filter((p) => p.tempId !== item.tempId);
+      renderAttachmentPreviewBar();
+    });
+    card.appendChild(rmBtn);
+    el.attachmentPreviewBar.appendChild(card);
+  }
+  updateRunControls();
+}
+
+async function handleFilesSelected(fileList) {
+  if (!state.currentRoomId) {
+    showToast("Open a chat first to attach files.", "info");
+    return;
+  }
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+
+  const roomId = state.currentRoomId;
+  const maxBytes = 15 * 1024 * 1024;
+
+  for (const file of files) {
+    if (file.size > maxBytes) {
+      showToast(`"${file.name}" exceeds the 15 MB limit.`, "error");
+      continue;
+    }
+    const isImg =
+      (file.type && file.type.startsWith("image/")) ||
+      /\.(png|jpe?g|gif|webp|bmp|svg|ico|avif)$/i.test(file.name);
+    const tempId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const previewUrl = isImg ? URL.createObjectURL(file) : null;
+    const entry = {
+      tempId,
+      name: file.name || "attachment",
+      size: file.size,
+      mime_type: file.type || "application/octet-stream",
+      is_image: isImg,
+      previewUrl,
+      uploading: true,
+      attachment: null,
+    };
+    state.pendingAttachments.push(entry);
+    renderAttachmentPreviewBar();
+
+    try {
+      const content_base64 = await readFileAsBase64(file);
+      const uploaded = await api(`/api/rooms/${encodeURIComponent(roomId)}/attachments`, {
+        method: "POST",
+        body: JSON.stringify({
+          name: entry.name,
+          mime_type: entry.mime_type,
+          content_base64,
+        }),
+      });
+      if (state.currentRoomId !== roomId) {
+        if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+        return;
+      }
+      entry.uploading = false;
+      entry.attachment = uploaded;
+      entry.is_image = Boolean(uploaded.is_image);
+      renderAttachmentPreviewBar();
+    } catch (err) {
+      if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+      state.pendingAttachments = state.pendingAttachments.filter((p) => p.tempId !== tempId);
+      renderAttachmentPreviewBar();
+      showToast(err.message || `Could not upload "${file.name}".`, "error");
+    }
+  }
+}
+
+function openImageLightbox(url, name) {
+  el.lightboxImg.src = url;
+  el.lightboxImg.alt = name || "Image";
+  el.lightboxTitle.textContent = name || "Image";
+  el.lightboxDownload.href = url;
+  el.lightboxDownload.setAttribute("download", name || "image");
+  el.imageLightbox.classList.remove("hidden");
+}
+
+function closeImageLightbox() {
+  el.imageLightbox.classList.add("hidden");
+  el.lightboxImg.src = "";
+}
+
 function initials(name) {
   return (
     (name || "GC")
@@ -539,6 +713,8 @@ function clearSessionControls() {
   state.typing = [];
   state.settingsDirty = false;
   clearReplyTarget();
+  clearPendingAttachments();
+  setAttachMenuOpen(false);
   hideMentionPopup();
   el.headerPermPill.classList.add("hidden");
   el.discussBtn.classList.add("hidden");
@@ -874,8 +1050,17 @@ function renderHistoryList() {
       thread.type = "button";
       thread.className = "wa-row-btn";
       const last = room.last_message;
+      let previewText = "";
+      if (last) {
+        if (last.text) {
+          previewText = last.text;
+        } else if (last.attachments && last.attachments.length) {
+          const first = last.attachments[0];
+          previewText = first.is_image ? `Photo (${first.name})` : `File: ${first.name}`;
+        }
+      }
       const previewHtml = last
-        ? `<span class="wa-row-sub-sender">${escapeHtml(PARTICIPANTS[last.sender]?.name || last.sender)}:</span> ${escapeHtml(last.text)}`
+        ? `<span class="wa-row-sub-sender">${escapeHtml(PARTICIPANTS[last.sender]?.name || last.sender)}:</span> ${escapeHtml(previewText)}`
         : "No messages yet";
       const time = last?.timestamp ? formatTime(last.timestamp) : "";
       thread.innerHTML = `
@@ -943,6 +1128,8 @@ function connectRoom(roomId) {
   state.currentRoomId = roomId;
   state.wsIntentionalClose = false;
   clearReplyTarget();
+  clearPendingAttachments();
+  setAttachMenuOpen(false);
   el.noSessionState.classList.add("hidden");
   el.activeChatShell.classList.remove("hidden");
   el.emptyFolderState.classList.add("hidden");
@@ -1214,7 +1401,11 @@ async function setPermissionMode(readOnly) {
 function updateRunControls() {
   const noRoom = !state.currentRoomId;
   const wsReady = Boolean(state.ws && state.ws.readyState === WebSocket.OPEN);
-  el.sendBtn.disabled = state.isRunning || noRoom || !wsReady;
+  const uploading = state.pendingAttachments.some((a) => a.uploading);
+  const hasPayload =
+    el.messageInput.value.trim().length > 0 ||
+    state.pendingAttachments.some((a) => !a.uploading && a.attachment);
+  el.sendBtn.disabled = state.isRunning || noRoom || !wsReady || uploading;
   el.discussBtn.disabled = state.isRunning || noRoom || !wsReady;
   el.stopBtn.classList.toggle("hidden", !state.isRunning);
   el.readOnlyModeBtn.disabled = state.isRunning || noRoom;
@@ -1224,7 +1415,7 @@ function updateRunControls() {
   el.resetSessionsBtn.disabled = noRoom;
   el.clearChatBtn.disabled = noRoom;
   el.deleteRoomBtn.disabled = noRoom;
-  el.sendBtn.classList.toggle("has-text", el.messageInput.value.trim().length > 0);
+  el.sendBtn.classList.toggle("has-text", hasPayload && !uploading);
 }
 
 function isNearBottom() {
@@ -1292,17 +1483,61 @@ function appendMessageBubble(msg, scrollToBottom) {
   row.dataset.msgId = msg.id;
   row.dataset.sender = msg.sender;
 
-  const { html, codeBlocks } = renderMarkdown(msg.text);
+  const { html, codeBlocks } = renderMarkdown(msg.text || "");
+
+  let attachmentsHtml = "";
+  const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
+  if (atts.length) {
+    const images = atts.filter((a) => a.is_image);
+    const docs = atts.filter((a) => !a.is_image);
+    const parts = [];
+    if (images.length) {
+      const imgs = images
+        .map(
+          (img) => `
+            <button type="button" class="msg-image-btn" data-lightbox-url="${escapeHtml(img.url)}" data-lightbox-name="${escapeHtml(img.name)}" title="${escapeHtml(img.name)}">
+              <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.name)}" loading="lazy" />
+            </button>
+          `
+        )
+        .join("");
+      parts.push(`<div class="msg-image-grid">${imgs}</div>`);
+    }
+    for (const doc of docs) {
+      parts.push(`
+        <a class="msg-doc-card" href="${escapeHtml(doc.url)}" download="${escapeHtml(doc.name)}" title="Download ${escapeHtml(doc.name)}">
+          <span class="msg-doc-icon">${escapeHtml(fileExtBadge(doc.name))}</span>
+          <span class="msg-doc-info">
+            <span class="msg-doc-name">${escapeHtml(doc.name)}</span>
+            <span class="msg-doc-meta">${escapeHtml(formatFileSize(doc.size))}</span>
+          </span>
+          <span class="msg-doc-dl" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </span>
+        </a>
+      `);
+    }
+    attachmentsHtml = `<div class="msg-attachments">${parts.join("")}</div>`;
+  }
 
   let quoteHtml = "";
   if (msg.reply_to_id && state.room) {
     const quoted = state.room.messages.find((m) => m.id === msg.reply_to_id);
     if (quoted) {
       const qMeta = PARTICIPANTS[quoted.sender] || { name: quoted.sender, color: "#00a884" };
+      const qPreview =
+        quoted.text ||
+        (quoted.attachments && quoted.attachments.length
+          ? quoted.attachments.map((a) => a.name).join(", ")
+          : "");
       quoteHtml = `
         <div class="quote-box" data-jump-id="${escapeHtml(quoted.id)}" style="border-left-color:${qMeta.color}">
           <div class="quote-sender" style="color:${qMeta.color}">${escapeHtml(qMeta.name)}</div>
-          <div class="quote-snippet">${escapeHtml(quoted.text)}</div>
+          <div class="quote-snippet">${escapeHtml(qPreview)}</div>
         </div>
       `;
     }
@@ -1347,7 +1582,8 @@ function appendMessageBubble(msg, scrollToBottom) {
       </div>
       ${headerHtml}
       ${quoteHtml}
-      <div class="bubble-body">${html}</div>
+      ${attachmentsHtml}
+      ${msg.text ? `<div class="bubble-body">${html}</div>` : ""}
       <div class="bubble-footer">
         ${roundLabel}
         <span>${escapeHtml(formatTime(msg.timestamp))}</span>
@@ -1368,6 +1604,12 @@ function appendMessageBubble(msg, scrollToBottom) {
     } else {
       showToast("Could not copy message.", "error");
     }
+  });
+
+  row.querySelectorAll(".msg-image-btn").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      openImageLightbox(btn.dataset.lightboxUrl, btn.dataset.lightboxName)
+    );
   });
 
   const quoteEl = row.querySelector(".quote-box");
@@ -1420,7 +1662,11 @@ function setReplyTarget(msg) {
   el.replyBannerBar.style.background = meta.color;
   el.replyBannerSender.style.color = meta.color;
   el.replyBannerSender.textContent = meta.name;
-  el.replyBannerText.textContent = msg.text;
+  el.replyBannerText.textContent =
+    msg.text ||
+    (msg.attachments && msg.attachments.length
+      ? msg.attachments.map((a) => a.name).join(", ")
+      : "");
   el.replyBanner.classList.remove("hidden");
   el.messageInput.focus();
 }
@@ -1432,7 +1678,15 @@ function clearReplyTarget() {
 
 function sendMessage() {
   const text = el.messageInput.value.trim();
-  if (!text || state.isRunning) return;
+  const stillUploading = state.pendingAttachments.some((a) => a.uploading);
+  if (stillUploading) {
+    showToast("Wait for attachments to finish uploading.", "info");
+    return;
+  }
+  const readyAttachments = state.pendingAttachments
+    .filter((a) => a.attachment)
+    .map((a) => a.attachment);
+  if ((!text && !readyAttachments.length) || state.isRunning) return;
   if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
     showToast("Connection is not ready yet.", "error");
     return;
@@ -1443,11 +1697,14 @@ function sendMessage() {
       type: "send_message",
       text,
       reply_to_id: state.replyToId,
+      attachments: readyAttachments,
     })
   );
   el.messageInput.value = "";
   el.messageInput.style.height = "auto";
   clearReplyTarget();
+  clearPendingAttachments();
+  setAttachMenuOpen(false);
   hideMentionPopup();
   updateRunControls();
 }
@@ -1657,6 +1914,87 @@ document.querySelectorAll(".quick-prompt-chip[data-prompt]").forEach((btn) => {
   });
 });
 
+el.attachBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const isOpen = el.attachMenu.classList.contains("hidden");
+  setAttachMenuOpen(isOpen);
+});
+
+el.attachImageOption.addEventListener("click", () => {
+  setAttachMenuOpen(false);
+  el.imageFileInput.value = "";
+  el.imageFileInput.click();
+});
+
+el.attachFileOption.addEventListener("click", () => {
+  setAttachMenuOpen(false);
+  el.docFileInput.value = "";
+  el.docFileInput.click();
+});
+
+el.imageFileInput.addEventListener("change", () => handleFilesSelected(el.imageFileInput.files));
+el.docFileInput.addEventListener("change", () => handleFilesSelected(el.docFileInput.files));
+
+document.addEventListener("click", (e) => {
+  if (!el.attachMenu.classList.contains("hidden")) {
+    if (!el.attachMenu.contains(e.target) && !el.attachBtn.contains(e.target)) {
+      setAttachMenuOpen(false);
+    }
+  }
+});
+
+// Paste images/files directly into the WhatsApp composer
+el.messageInput.addEventListener("paste", (e) => {
+  const items = Array.from(e.clipboardData?.items || []);
+  const files = items
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFile())
+    .filter(Boolean);
+  if (files.length) {
+    e.preventDefault();
+    handleFilesSelected(files);
+  }
+});
+
+// Drag & drop files/images anywhere on the open chat
+el.activeChatShell.addEventListener("dragenter", (e) => {
+  if (!state.currentRoomId || !e.dataTransfer?.types?.includes("Files")) return;
+  e.preventDefault();
+  state.dragDepth += 1;
+  el.chatDropOverlay.classList.remove("hidden");
+});
+
+el.activeChatShell.addEventListener("dragover", (e) => {
+  if (!state.currentRoomId || !e.dataTransfer?.types?.includes("Files")) return;
+  e.preventDefault();
+});
+
+el.activeChatShell.addEventListener("dragleave", (e) => {
+  if (!state.currentRoomId) return;
+  e.preventDefault();
+  state.dragDepth = Math.max(0, state.dragDepth - 1);
+  if (state.dragDepth === 0) {
+    el.chatDropOverlay.classList.add("hidden");
+  }
+});
+
+el.activeChatShell.addEventListener("drop", (e) => {
+  if (!state.currentRoomId) return;
+  e.preventDefault();
+  state.dragDepth = 0;
+  el.chatDropOverlay.classList.add("hidden");
+  if (e.dataTransfer?.files?.length) {
+    handleFilesSelected(e.dataTransfer.files);
+  }
+});
+
+el.lightboxCloseBtn.addEventListener("click", closeImageLightbox);
+el.imageLightbox.addEventListener("click", (e) => {
+  if (e.target === el.imageLightbox || e.target.classList.contains("wa-lightbox-stage")) {
+    closeImageLightbox();
+  }
+});
+
 el.mentionToggleBtn.addEventListener("click", () => {
   const open = el.composerMentionBar.classList.toggle("hidden") === false;
   el.mentionToggleBtn.setAttribute("aria-expanded", String(open));
@@ -1725,7 +2063,7 @@ el.scrollBottomBtn.addEventListener("click", () => {
 el.messageInput.addEventListener("input", () => {
   el.messageInput.style.height = "auto";
   el.messageInput.style.height = `${Math.min(el.messageInput.scrollHeight, 140)}px`;
-  el.sendBtn.classList.toggle("has-text", el.messageInput.value.trim().length > 0);
+  updateRunControls();
   updateMentionPopup();
 });
 
@@ -2039,6 +2377,8 @@ el.rightOverlay.addEventListener("click", closeMobileRight);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    closeImageLightbox();
+    setAttachMenuOpen(false);
     closeAllModals();
     closeMobileSidebar();
     closeMobileRight();
