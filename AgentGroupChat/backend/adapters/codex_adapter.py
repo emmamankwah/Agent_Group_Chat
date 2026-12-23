@@ -66,7 +66,8 @@ class CodexAdapter:
             if not read_only and not restrict_to_workspace:
                 cmd.append("--dangerously-bypass-approvals-and-sandbox")
             else:
-                cmd.extend(["-c", 'approval_policy="never"'])
+                sandbox_mode = "read-only" if read_only else "workspace-write"
+                cmd.extend(["-c", f'sandbox_mode="{sandbox_mode}"', "-c", 'approval_policy="never"'])
             cmd.extend([session_id, "-"])
         else:
             cmd = [
@@ -78,7 +79,7 @@ class CodexAdapter:
             if not read_only and not restrict_to_workspace:
                 cmd.append("--dangerously-bypass-approvals-and-sandbox")
             else:
-                sandbox_mode = "read-only" if read_only else "danger-full-access"
+                sandbox_mode = "read-only" if read_only else "workspace-write"
                 cmd.extend(["-s", sandbox_mode, "-c", 'approval_policy="never"'])
             if not read_only:
                 for extra_dir in extra_dirs or []:

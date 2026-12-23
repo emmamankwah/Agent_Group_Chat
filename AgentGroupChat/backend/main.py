@@ -5,18 +5,22 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
+import logging
 import mimetypes
 import os
 import re
+import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .adapters.base import inspect_executable
 from .models import (
     ALL_AGENTS,
     PARTICIPANT_META,
@@ -28,11 +32,26 @@ from .models import (
     Project,
     Room,
     UpdateGlobalAccessRequest,
+    UpdateProjectRequest,
     UpdateRoomSettingsRequest,
     UploadAttachmentRequest,
 )
 from .orchestrator import ChatOrchestrator, parse_mentions, resolve_user_targets
-from .store import GlobalSettingsStore, ProjectStore, RoomStore, _path_key
+from .store import (
+    GlobalSettingsStore,
+    ProjectStore,
+    RoomStore,
+    _path_key,
+    cleanup_room_uploads,
+    safe_room_id,
+)
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+    )
+logger = logging.getLogger("agentgroupchat.server")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data" / "rooms"
@@ -40,6 +59,8 @@ UPLOADS_DIR = BASE_DIR / "data" / "uploads"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # 15 MB
+MAX_ATTACHMENTS_PER_MESSAGE = 10
+MAX_MESSAGE_CHARS = 50_000
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico", ".avif"}
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -49,6 +70,7 @@ global_settings_store = GlobalSettingsStore(BASE_DIR / "data" / "global_settings
 orchestrator = ChatOrchestrator()
 _rooms_cache: dict[str, Room] = {}
 _ws_clients: dict[str, set[WebSocket]] = defaultdict(set)
+_server_started_at = time.monotonic()
 
 
 @asynccontextmanager
@@ -57,7 +79,23 @@ async def lifespan(_: FastAPI):
     project_store.ensure_for_rooms(store.list_rooms(), store)
     for room in store.list_rooms():
         _rooms_cache[room.id] = room
-    yield
+    logger.info(
+        "AgentGroupChat started with %d room(s) and %d project(s)",
+        len(_rooms_cache),
+        len(project_store.list_projects()),
+    )
+    try:
+        yield
+    finally:
+        await orchestrator.stop_all()
+        all_sockets = [ws for sockets in _ws_clients.values() for ws in list(sockets)]
+        for ws in all_sockets:
+            try:
+                await ws.close(code=1001, reason="Server shutting down")
+            except Exception:
+                pass
+        _ws_clients.clear()
+        logger.info("AgentGroupChat shutdown complete")
 
 
 app = FastAPI(title="AgentGroupChat", version="0.1.0", lifespan=lifespan)
@@ -107,6 +145,27 @@ async def get_meta() -> dict:
     return {"participants": PARTICIPANT_META, "agents": list(ALL_AGENTS)}
 
 
+@app.get("/api/health")
+async def get_health() -> dict:
+    agents_status: dict[str, dict] = {}
+    for agent_id, adapter in orchestrator.adapters.items():
+        exe = getattr(adapter, "executable", None)
+        agents_status[agent_id] = (
+            inspect_executable(exe)
+            if isinstance(exe, str)
+            else {"available": True, "configured": None, "resolved": None}
+        )
+    return {
+        "status": "ok",
+        "uptime_seconds": round(time.monotonic() - _server_started_at, 2),
+        "room_count": len(store.list_rooms()),
+        "project_count": len(project_store.list_projects()),
+        "active_runs": orchestrator.active_room_ids(),
+        "ws_connections": sum(len(clients) for clients in _ws_clients.values()),
+        "agents": agents_status,
+    }
+
+
 @app.get("/api/global-settings")
 async def get_global_settings() -> dict:
     return global_settings_store.get().model_dump()
@@ -114,18 +173,19 @@ async def get_global_settings() -> dict:
 
 @app.patch("/api/global-settings")
 async def update_global_settings(req: UpdateGlobalAccessRequest) -> dict:
-    current = global_settings_store.get()
-    updated = GlobalAccessSettings(
-        unrestricted_folders=(
-            req.unrestricted_folders
-            if req.unrestricted_folders is not None
-            else current.unrestricted_folders
-        ),
-        allow_edits=(
-            req.allow_edits if req.allow_edits is not None else current.allow_edits
-        ),
-    )
-    global_settings_store.save(updated)
+    async with global_settings_store.lock:
+        current = global_settings_store.get()
+        updated = GlobalAccessSettings(
+            unrestricted_folders=(
+                req.unrestricted_folders
+                if req.unrestricted_folders is not None
+                else current.unrestricted_folders
+            ),
+            allow_edits=(
+                req.allow_edits if req.allow_edits is not None else current.allow_edits
+            ),
+        )
+        global_settings_store.save(updated)
 
     updated_room_ids: list[str] = []
     if req.apply_to_existing_rooms:
@@ -133,30 +193,32 @@ async def update_global_settings(req: UpdateGlobalAccessRequest) -> dict:
         target_restrict = not updated.unrestricted_folders
         for disk_room in store.list_rooms():
             room = get_cached_room(disk_room.id) or disk_room
+            changed = (
+                room.settings.read_only != target_read_only
+                or room.settings.restrict_to_workspace != target_restrict
+            )
+            if not changed:
+                continue
+            if orchestrator.is_running(room.id):
+                await orchestrator.stop_room(room.id)
             async with store.lock_for(room.id):
-                changed = (
-                    room.settings.read_only != target_read_only
-                    or room.settings.restrict_to_workspace != target_restrict
-                )
-                if changed:
-                    room.settings.read_only = target_read_only
-                    room.settings.restrict_to_workspace = target_restrict
-                    room.session_ids = {"agy": None, "codex": None, "opencode": None}
-                    room.seen_msg_ids = {"agy": [], "codex": [], "opencode": []}
-                    save_and_cache(room)
-                    updated_room_ids.append(room.id)
-            if changed:
-                await broadcast_room(
-                    room.id,
-                    {
-                        "type": "room_updated",
-                        "room_id": room.id,
-                        "name": room.name,
-                        "project_id": room.project_id,
-                        "project_name": room.project_name,
-                        "settings": room.settings.model_dump(),
-                    },
-                )
+                room.settings.read_only = target_read_only
+                room.settings.restrict_to_workspace = target_restrict
+                room.session_ids = {"agy": None, "codex": None, "opencode": None}
+                room.seen_msg_ids = {"agy": [], "codex": [], "opencode": []}
+                save_and_cache(room)
+                updated_room_ids.append(room.id)
+            await broadcast_room(
+                room.id,
+                {
+                    "type": "room_updated",
+                    "room_id": room.id,
+                    "name": room.name,
+                    "project_id": room.project_id,
+                    "project_name": room.project_name,
+                    "settings": room.settings.model_dump(),
+                },
+            )
 
     return {
         "settings": updated.model_dump(),
@@ -199,12 +261,78 @@ def _normalize_extra_paths(raw_paths: list[str], primary_workspace: str) -> list
 @app.post("/api/projects")
 async def create_project(req: CreateProjectRequest) -> dict:
     workspace_path = str(_resolve_existing_dir(req.workspace_path))
-    existing = project_store.find_by_path(workspace_path)
-    if existing:
-        return existing.model_dump()
+    async with project_store.lock:
+        existing = project_store.find_by_path(workspace_path)
+        if existing:
+            return existing.model_dump()
 
-    project = Project(name=req.name.strip(), workspace_path=workspace_path)
-    return project_store.add_project(project).model_dump()
+        project = Project(name=req.name.strip(), workspace_path=workspace_path)
+        return project_store.add_project(project).model_dump()
+
+
+@app.patch("/api/projects/{project_id}")
+async def update_project(project_id: str, req: UpdateProjectRequest) -> dict:
+    resolved_path: str | None = None
+    if req.workspace_path is not None:
+        resolved_path = str(_resolve_existing_dir(req.workspace_path))
+
+    async with project_store.lock:
+        updated = project_store.update_project(
+            project_id, name=req.name, workspace_path=resolved_path
+        )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    for disk_room in store.list_rooms():
+        room = get_cached_room(disk_room.id) or disk_room
+        if room.project_id != project_id:
+            continue
+        path_changed = _path_key(room.settings.workspace_path) != _path_key(updated.workspace_path)
+        if path_changed and orchestrator.is_running(room.id):
+            await orchestrator.stop_room(room.id)
+        async with store.lock_for(room.id):
+            room.project_name = updated.name
+            if path_changed:
+                room.settings.workspace_path = updated.workspace_path
+                room.session_ids = {"agy": None, "codex": None, "opencode": None}
+                room.seen_msg_ids = {"agy": [], "codex": [], "opencode": []}
+            save_and_cache(room)
+        await broadcast_room(
+            room.id,
+            {
+                "type": "room_updated",
+                "room_id": room.id,
+                "name": room.name,
+                "project_id": room.project_id,
+                "project_name": room.project_name,
+                "settings": room.settings.model_dump(),
+            },
+        )
+    return updated.model_dump()
+
+
+@app.delete("/api/projects/{project_id}")
+async def delete_project(project_id: str, force: bool = Query(default=False)) -> dict:
+    assigned_rooms = [r for r in store.list_rooms() if r.project_id == project_id]
+    if assigned_rooms and not force:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Project has {len(assigned_rooms)} assigned session(s). Delete sessions first or pass force=true.",
+        )
+
+    async with project_store.lock:
+        deleted = project_store.delete_project(project_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    if assigned_rooms and force:
+        for disk_room in assigned_rooms:
+            room = get_cached_room(disk_room.id) or disk_room
+            async with store.lock_for(room.id):
+                room.project_id = None
+                room.project_name = None
+                save_and_cache(room)
+    return {"ok": True, "detached_rooms": len(assigned_rooms)}
 
 
 @app.get("/api/rooms")
@@ -284,20 +412,38 @@ async def update_room_settings(room_id: str, req: UpdateRoomSettingsRequest) -> 
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
 
+    resolved_workspace_path: str | None = None
+    if req.workspace_path is not None:
+        resolved_workspace_path = str(_resolve_existing_dir(req.workspace_path))
+
+    will_change_sandbox = (
+        (
+            resolved_workspace_path is not None
+            and _path_key(resolved_workspace_path) != _path_key(room.settings.workspace_path)
+        )
+        or (req.read_only is not None and req.read_only != room.settings.read_only)
+        or (
+            req.restrict_to_workspace is not None
+            and req.restrict_to_workspace != room.settings.restrict_to_workspace
+        )
+        or (req.extra_workspace_paths is not None)
+    )
+    if will_change_sandbox and orchestrator.is_running(room_id):
+        await orchestrator.stop_room(room_id)
+
     async with store.lock_for(room_id):
         sandbox_changed = False
-        if req.workspace_path is not None:
-            resolved_workspace = _resolve_existing_dir(req.workspace_path)
-            new_workspace_path = str(resolved_workspace)
-            if _path_key(new_workspace_path) != _path_key(room.settings.workspace_path):
-                project = project_store.find_by_path(new_workspace_path)
-                if not project:
-                    project = project_store.add_project(
-                        Project(
-                            name=resolved_workspace.name or new_workspace_path,
-                            workspace_path=new_workspace_path,
+        if resolved_workspace_path is not None:
+            if _path_key(resolved_workspace_path) != _path_key(room.settings.workspace_path):
+                async with project_store.lock:
+                    project = project_store.find_by_path(resolved_workspace_path)
+                    if not project:
+                        project = project_store.add_project(
+                            Project(
+                                name=Path(resolved_workspace_path).name or resolved_workspace_path,
+                                workspace_path=resolved_workspace_path,
+                            )
                         )
-                    )
                 room.project_id = project.id
                 room.project_name = project.name
                 room.settings.workspace_path = project.workspace_path
@@ -377,15 +523,18 @@ async def clear_messages(room_id: str) -> dict:
         room.session_ids = {"agy": None, "codex": None, "opencode": None}
         room.seen_msg_ids = {"agy": [], "codex": [], "opencode": []}
         save_and_cache(room)
+    removed_files = cleanup_room_uploads(UPLOADS_DIR, room_id)
+    if removed_files:
+        logger.info("Removed %d uploaded file(s) while clearing room %s", removed_files, room_id)
     await broadcast_room(room_id, {"type": "room_state", "room": room.model_dump()})
-    return {"ok": True}
+    return {"ok": True, "removed_attachments": removed_files}
 
 
 def _safe_room_dir_name(room_id: str) -> str:
-    safe = "".join(ch for ch in room_id if ch.isalnum() or ch in ("-", "_"))
-    if not safe:
-        raise HTTPException(status_code=400, detail="Invalid room id.")
-    return safe
+    try:
+        return safe_room_id(room_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid room id.") from exc
 
 
 def _sanitize_filename(raw_name: str) -> str:
@@ -470,7 +619,16 @@ async def delete_room(room_id: str) -> dict:
     _rooms_cache.pop(room_id, None)
     if not store.delete_room(room_id):
         raise HTTPException(status_code=404, detail="Room not found")
-    return {"ok": True}
+
+    removed_files = cleanup_room_uploads(UPLOADS_DIR, room_id)
+    await broadcast_room(room_id, {"type": "room_deleted", "room_id": room_id})
+    for ws in list(_ws_clients.pop(room_id, set())):
+        try:
+            await ws.close(code=1000, reason="Room deleted")
+        except Exception:
+            pass
+    logger.info("Deleted room %s (removed %d uploaded file(s))", room_id, removed_files)
+    return {"ok": True, "removed_attachments": removed_files}
 
 
 @app.websocket("/ws/{room_id}")
@@ -494,8 +652,24 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
         )
 
         while True:
-            payload = await websocket.receive_json()
+            try:
+                raw_text = await websocket.receive_text()
+            except WebSocketDisconnect:
+                raise
+            try:
+                payload = json.loads(raw_text)
+            except json.JSONDecodeError:
+                await websocket.send_json({"type": "error", "message": "Invalid JSON payload."})
+                continue
+            if not isinstance(payload, dict):
+                await websocket.send_json({"type": "error", "message": "Payload must be a JSON object."})
+                continue
+
             action = payload.get("type")
+
+            if action == "ping":
+                await websocket.send_json({"type": "pong"})
+                continue
 
             if action == "stop_run":
                 await orchestrator.stop_room(room_id)
@@ -519,12 +693,18 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
 
             if action == "send_message":
                 text = str(payload.get("text") or "").strip()
+                if len(text) > MAX_MESSAGE_CHARS:
+                    await websocket.send_json(
+                        {"type": "error", "message": f"Message exceeds {MAX_MESSAGE_CHARS} character limit."}
+                    )
+                    continue
+
                 raw_attachments = payload.get("attachments") or []
                 valid_attachments: list[Attachment] = []
                 if isinstance(raw_attachments, list):
                     safe_room = _safe_room_dir_name(room_id)
                     room_upload_dir = (UPLOADS_DIR / safe_room).resolve()
-                    for item in raw_attachments:
+                    for item in raw_attachments[:MAX_ATTACHMENTS_PER_MESSAGE]:
                         if not isinstance(item, dict):
                             continue
                         try:
@@ -582,6 +762,9 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
                     lock=store.lock_for(room_id),
                     allow_followups=True,
                 )
+                continue
+
+            await websocket.send_json({"type": "error", "message": f"Unknown action: {action}"})
     except WebSocketDisconnect:
         pass
     finally:

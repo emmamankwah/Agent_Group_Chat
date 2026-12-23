@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from backend.adapters.base import AdapterResult
-from backend.models import AgentId, Message, Room, RoomSettings
+from backend.models import AgentId, Attachment, Message, Room, RoomSettings
 from backend.orchestrator import (
     ChatOrchestrator,
     build_agent_prompt,
@@ -146,3 +146,90 @@ def test_extract_pointed_dirs_and_restricted_prompt(tmp_path) -> None:
     assert extract_pointed_dirs(room, room.messages) == [str(extra.resolve())]
     restricted_prompt, _ = build_agent_prompt(room, "agy", room.messages, has_session=False)
     assert "Restrict file access to the workspace directory" in restricted_prompt
+
+
+def test_build_agent_prompt_and_dirs_include_attachments(tmp_path) -> None:
+    ws = tmp_path / "ws"
+    uploads = tmp_path / "uploads" / "room1"
+    ws.mkdir()
+    uploads.mkdir(parents=True)
+    img_file = uploads / "abc_diagram.png"
+    img_file.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    att = Attachment(
+        id="abc",
+        name="diagram.png",
+        stored_name="abc_diagram.png",
+        mime_type="image/png",
+        size=2048,
+        is_image=True,
+        url="/api/rooms/room1/attachments/abc_diagram.png",
+        local_path=str(img_file),
+    )
+    msg = Message(sender="user", text="Check this image", attachments=[att])
+    room = Room(
+        id="room1",
+        name="Design",
+        settings=RoomSettings(workspace_path=str(ws), restrict_to_workspace=True),
+        messages=[msg],
+    )
+
+    dirs = extract_pointed_dirs(room, room.messages)
+    assert str(uploads.resolve()) in dirs
+
+    prompt, _ = build_agent_prompt(room, "codex", room.messages, has_session=False)
+    assert "[image] diagram.png" in prompt
+    assert str(img_file) in prompt
+
+
+def test_stale_session_auto_retries_with_fresh_session() -> None:
+    class FlakyResumeAdapter:
+        agent_id = "codex"
+
+        def __init__(self) -> None:
+            self.calls: list[tuple[str | None, str]] = []
+
+        async def run_turn(
+            self,
+            prompt: str,
+            workspace_path: str,
+            session_id: str | None = None,
+            read_only: bool = True,
+            timeout_seconds: int = 180,
+            active_procs=None,
+        ) -> AdapterResult:
+            self.calls.append((session_id, prompt))
+            if session_id == "expired-thread-1":
+                return AdapterResult(text="", session_id=session_id, error="Thread not found")
+            return AdapterResult(text="Recovered cleanly!", session_id="fresh-thread-2")
+
+    async def _run() -> None:
+        adapter = FlakyResumeAdapter()
+        orch = ChatOrchestrator(adapters={"codex": adapter})
+        room = Room(
+            id="r-stale",
+            name="Stale Test",
+            session_ids={"agy": None, "codex": "expired-thread-1", "opencode": None},
+            messages=[Message(sender="user", text="@codex ping")],
+        )
+        events: list[dict] = []
+
+        async def broadcast(ev: dict) -> None:
+            events.append(ev)
+
+        await orch.run_rounds(
+            room=room,
+            initial_targets=["codex"],
+            broadcast=broadcast,
+            save_fn=lambda r: r,
+            lock=asyncio.Lock(),
+            allow_followups=False,
+        )
+        assert len(adapter.calls) == 2
+        assert adapter.calls[0][0] == "expired-thread-1"
+        assert adapter.calls[1][0] is None
+        assert room.session_ids["codex"] == "fresh-thread-2"
+        assert room.messages[-1].text == "Recovered cleanly!"
+        assert room.messages[-1].is_error is False
+
+    asyncio.run(_run())

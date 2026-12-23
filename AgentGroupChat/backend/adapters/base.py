@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import subprocess
 from dataclasses import dataclass
 from typing import Protocol
+
+logger = logging.getLogger("agentgroupchat.adapters")
 
 
 @dataclass
@@ -47,6 +50,30 @@ def resolve_executable(*candidates: str) -> str:
         if found:
             return found
     return candidates[0]
+
+
+def inspect_executable(executable: str) -> dict[str, str | bool | None]:
+    """Check whether a configured CLI executable exists and return diagnostics."""
+    resolved = executable if os.path.isfile(executable) else shutil.which(executable)
+    return {
+        "configured": executable,
+        "resolved": resolved,
+        "available": bool(resolved),
+    }
+
+
+def truncate_prompt_preserving_header(prompt: str, max_chars: int) -> str:
+    """Trim oversized prompts by preserving the header (rules/workspace) and newest tail."""
+    if len(prompt) <= max_chars:
+        return prompt
+    marker = "\n\n...[earlier messages omitted for length]...\n\n"
+    budget = max_chars - len(marker)
+    if budget <= 200:
+        return prompt[-max_chars:]
+    # Reserve up to ~35% for header/context instructions and ~65% for the latest messages.
+    head_len = min(int(budget * 0.35), 2200)
+    tail_len = budget - head_len
+    return f"{prompt[:head_len].rstrip()}{marker}{prompt[-tail_len:].lstrip()}"
 
 
 def parse_json_lines(raw: str) -> list[dict]:
@@ -102,15 +129,33 @@ async def run_cli_process(
     active_procs: set[asyncio.subprocess.Process] | None = None,
 ) -> tuple[int, str, str]:
     """Run a CLI subprocess asynchronously with clean stdin handling and cancellation."""
+    if not cmd:
+        return (-1, "", "Empty CLI command.")
+    if cwd and not os.path.isdir(cwd):
+        logger.warning("Workspace directory missing before CLI launch: %s", cwd)
+        return (-1, "", f"Workspace directory does not exist: {cwd}")
+
     creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        cwd=cwd if os.path.isdir(cwd) else None,
-        stdin=asyncio.subprocess.PIPE if stdin_text is not None else asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        creationflags=creationflags,
-    )
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            cwd=cwd or None,
+            stdin=asyncio.subprocess.PIPE if stdin_text is not None else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            creationflags=creationflags,
+        )
+    except FileNotFoundError:
+        logger.error("CLI executable not found: %s", cmd[0])
+        return (
+            -1,
+            "",
+            f"CLI executable not found: '{cmd[0]}'. Ensure it is installed and available on PATH.",
+        )
+    except PermissionError as exc:
+        logger.error("Permission denied launching CLI %s: %s", cmd[0], exc)
+        return (-1, "", f"Permission denied launching '{cmd[0]}': {exc}")
+
     if active_procs is not None:
         active_procs.add(proc)
 
@@ -126,6 +171,7 @@ async def run_cli_process(
             stderr_b.decode("utf-8", errors="replace"),
         )
     except asyncio.TimeoutError:
+        logger.warning("CLI process timed out after %ss: %s", timeout_seconds, cmd[0])
         await terminate_process_tree(proc)
         return (-1, "", f"Timed out after {timeout_seconds}s")
     except asyncio.CancelledError:

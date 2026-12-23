@@ -1,19 +1,71 @@
-"""JSON-backed persistence for AgentGroupChat rooms."""
+"""JSON-backed persistence for AgentGroupChat rooms, projects, and global settings."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
+import shutil
+import time
 from pathlib import Path
 from uuid import uuid4
 
 from .models import GlobalAccessSettings, Project, Room, RoomSettings
 
+logger = logging.getLogger("agentgroupchat.store")
+
 
 def _path_key(path: str) -> str:
     """Compare workspace paths using the host OS path rules."""
     return os.path.normcase(os.path.normpath(path.strip()))
+
+
+def safe_room_id(room_id: str) -> str:
+    """Return a filesystem-safe room ID or raise ValueError."""
+    safe = "".join(ch for ch in room_id if ch.isalnum() or ch in ("-", "_"))
+    if not safe:
+        raise ValueError(f"Invalid room id: {room_id!r}")
+    return safe
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Atomically write UTF-8 text using a unique temp file with Windows replace retry."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f".{path.name}.{uuid4().hex[:8]}.tmp")
+    try:
+        tmp_path.write_text(text, encoding="utf-8")
+        last_err: OSError | None = None
+        for attempt in range(5):
+            try:
+                os.replace(tmp_path, path)
+                return
+            except PermissionError as exc:
+                last_err = exc
+                time.sleep(0.02 * (attempt + 1))
+        if last_err is not None:
+            raise last_err
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def cleanup_room_uploads(uploads_dir: Path, room_id: str) -> int:
+    """Delete all uploaded files belonging to `room_id`. Returns count of removed files."""
+    try:
+        safe = safe_room_id(room_id)
+    except ValueError:
+        return 0
+    root = uploads_dir.resolve()
+    target = (root / safe).resolve()
+    if root not in target.parents or not target.exists():
+        return 0
+    removed = sum(1 for p in target.rglob("*") if p.is_file())
+    shutil.rmtree(target, ignore_errors=True)
+    return removed
 
 
 class RoomStore:
@@ -31,10 +83,7 @@ class RoomStore:
         return self._locks[room_id]
 
     def _room_path(self, room_id: str) -> Path:
-        safe_id = "".join(ch for ch in room_id if ch.isalnum() or ch in ("-", "_"))
-        if not safe_id:
-            raise ValueError(f"Invalid room id: {room_id!r}")
-        return self.rooms_dir / f"{safe_id}.json"
+        return self.rooms_dir / f"{safe_room_id(room_id)}.json"
 
     def list_rooms(self) -> list[Room]:
         """Load all saved rooms sorted by creation time."""
@@ -42,14 +91,18 @@ class RoomStore:
         for path in sorted(self.rooms_dir.glob("*.json")):
             try:
                 rooms.append(Room.model_validate_json(path.read_text(encoding="utf-8")))
-            except Exception:
+            except Exception as exc:
+                logger.warning("Skipping corrupt room file %s: %s", path.name, exc)
                 continue
         rooms.sort(key=lambda r: r.created_at)
         return rooms
 
     def get_room(self, room_id: str) -> Room | None:
         """Load one room by ID, or None if missing."""
-        path = self._room_path(room_id)
+        try:
+            path = self._room_path(room_id)
+        except ValueError:
+            return None
         if not path.exists():
             return None
         return Room.model_validate_json(path.read_text(encoding="utf-8"))
@@ -57,14 +110,15 @@ class RoomStore:
     def save_room(self, room: Room) -> Room:
         """Atomically persist a room to disk."""
         path = self._room_path(room.id)
-        tmp_path = path.with_suffix(".json.tmp")
-        tmp_path.write_text(room.model_dump_json(indent=2), encoding="utf-8")
-        os.replace(tmp_path, path)
+        _atomic_write_text(path, room.model_dump_json(indent=2))
         return room
 
     def delete_room(self, room_id: str) -> bool:
         """Delete a room JSON file if it exists."""
-        path = self._room_path(room_id)
+        try:
+            path = self._room_path(room_id)
+        except ValueError:
+            return False
         if not path.exists():
             return False
         path.unlink()
@@ -91,22 +145,31 @@ class ProjectStore:
     def __init__(self, projects_file: Path) -> None:
         self.projects_file = projects_file
         self.projects_file.parent.mkdir(parents=True, exist_ok=True)
+        self.lock = asyncio.Lock()
 
     def list_projects(self) -> list[Project]:
         if not self.projects_file.exists():
             return []
-        payload = json.loads(self.projects_file.read_text(encoding="utf-8"))
-        return [Project.model_validate(item) for item in payload]
+        try:
+            payload = json.loads(self.projects_file.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.warning("Failed to parse projects file %s: %s", self.projects_file, exc)
+            return []
+        projects: list[Project] = []
+        for item in payload:
+            try:
+                projects.append(Project.model_validate(item))
+            except Exception as exc:
+                logger.warning("Skipping invalid project entry: %s", exc)
+        return projects
 
     def save_projects(self, projects: list[Project]) -> None:
-        tmp_path = self.projects_file.with_suffix(".json.tmp")
         payload = json.dumps(
             [project.model_dump(mode="json") for project in projects],
             indent=2,
             ensure_ascii=False,
         )
-        tmp_path.write_text(payload, encoding="utf-8")
-        os.replace(tmp_path, self.projects_file)
+        _atomic_write_text(self.projects_file, payload)
 
     def get_project(self, project_id: str) -> Project | None:
         return next((p for p in self.list_projects() if p.id == project_id), None)
@@ -129,6 +192,41 @@ class ProjectStore:
         projects.append(project)
         self.save_projects(projects)
         return project
+
+    def update_project(
+        self,
+        project_id: str,
+        *,
+        name: str | None = None,
+        workspace_path: str | None = None,
+    ) -> Project | None:
+        projects = self.list_projects()
+        target: Project | None = None
+        for idx, project in enumerate(projects):
+            if project.id == project_id:
+                updated = project.model_copy(
+                    update={
+                        "name": name.strip() if name is not None else project.name,
+                        "workspace_path": (
+                            workspace_path if workspace_path is not None else project.workspace_path
+                        ),
+                    }
+                )
+                projects[idx] = updated
+                target = updated
+                break
+        if target is None:
+            return None
+        self.save_projects(projects)
+        return target
+
+    def delete_project(self, project_id: str) -> bool:
+        projects = self.list_projects()
+        remaining = [p for p in projects if p.id != project_id]
+        if len(remaining) == len(projects):
+            return False
+        self.save_projects(remaining)
+        return True
 
     def ensure_for_rooms(self, rooms: list[Room], room_store: RoomStore) -> list[Project]:
         """Import legacy room folders and bind each room to a named project."""
@@ -178,6 +276,7 @@ class GlobalSettingsStore:
     def __init__(self, settings_file: Path) -> None:
         self.settings_file = settings_file
         self.settings_file.parent.mkdir(parents=True, exist_ok=True)
+        self.lock = asyncio.Lock()
 
     def get(self) -> GlobalAccessSettings:
         if not self.settings_file.exists():
@@ -186,11 +285,10 @@ class GlobalSettingsStore:
             return GlobalAccessSettings.model_validate_json(
                 self.settings_file.read_text(encoding="utf-8")
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("Corrupt global settings file %s: %s", self.settings_file, exc)
             return GlobalAccessSettings()
 
     def save(self, settings: GlobalAccessSettings) -> GlobalAccessSettings:
-        tmp_path = self.settings_file.with_suffix(".json.tmp")
-        tmp_path.write_text(settings.model_dump_json(indent=2), encoding="utf-8")
-        os.replace(tmp_path, self.settings_file)
+        _atomic_write_text(self.settings_file, settings.model_dump_json(indent=2))
         return settings

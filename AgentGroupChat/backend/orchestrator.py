@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import os
 import re
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -13,7 +15,14 @@ from .adapters import AgyAdapter, CodexAdapter, OpenCodeAdapter
 from .adapters.base import AdapterResult, AgentAdapter
 from .models import ALL_AGENTS, PARTICIPANT_META, AgentId, Message, Room, SenderId
 
+logger = logging.getLogger("agentgroupchat.orchestrator")
+
 BroadcastCallback = Callable[[dict], Awaitable[None]]
+_STALE_SESSION_RE = re.compile(
+    r"(session|conversation|thread).*(not found|expired|invalid|does not exist|unknown|missing)"
+    r"|(not found|invalid|unknown).*(session|conversation|thread)",
+    re.IGNORECASE,
+)
 
 _MENTION_ALIASES: dict[str, str] = {
     "agy": "agy",
@@ -227,8 +236,19 @@ class ChatOrchestrator:
         task = self._active_tasks.get(room_id)
         return task is not None and not task.done()
 
+    def active_room_ids(self) -> list[str]:
+        return [rid for rid, task in self._active_tasks.items() if not task.done()]
+
     def get_typing(self, room_id: str) -> list[AgentId]:
         return sorted(self._typing.get(room_id, set()))
+
+    async def stop_all(self) -> None:
+        """Stop all active orchestration tasks and child CLI processes cleanly."""
+        room_ids = list(self._active_tasks.keys())
+        if not room_ids:
+            return
+        logger.info("Stopping %d active room run(s) during shutdown", len(room_ids))
+        await asyncio.gather(*(self.stop_room(rid) for rid in room_ids), return_exceptions=True)
 
     async def stop_room(self, room_id: str) -> bool:
         """Cancel any active orchestration task and kill its running CLI subprocesses."""
@@ -266,28 +286,62 @@ class ChatOrchestrator:
         adapter = self.adapters[agent_id]
         session_id = room.session_ids.get(agent_id)
         extra_dirs = extract_pointed_dirs(room, list(room.messages))
-        turn_kwargs: dict = {
-            "prompt": prompt,
-            "workspace_path": room.settings.workspace_path,
-            "session_id": session_id,
-            "read_only": room.settings.read_only,
-            "timeout_seconds": room.settings.turn_timeout_seconds,
-            "active_procs": procs,
-        }
-        sig_params = inspect.signature(adapter.run_turn).parameters
-        if "restrict_to_workspace" in sig_params:
-            turn_kwargs["restrict_to_workspace"] = room.settings.restrict_to_workspace
-        if "extra_dirs" in sig_params:
-            turn_kwargs["extra_dirs"] = extra_dirs
+
+        async def _invoke(current_prompt: str, current_session_id: str | None) -> AdapterResult:
+            turn_kwargs: dict = {
+                "prompt": current_prompt,
+                "workspace_path": room.settings.workspace_path,
+                "session_id": current_session_id,
+                "read_only": room.settings.read_only,
+                "timeout_seconds": room.settings.turn_timeout_seconds,
+                "active_procs": procs,
+            }
+            sig_params = inspect.signature(adapter.run_turn).parameters
+            if "restrict_to_workspace" in sig_params:
+                turn_kwargs["restrict_to_workspace"] = room.settings.restrict_to_workspace
+            if "extra_dirs" in sig_params:
+                turn_kwargs["extra_dirs"] = extra_dirs
+            return await adapter.run_turn(**turn_kwargs)
+
+        started_at = time.monotonic()
         try:
-            result: AdapterResult = await adapter.run_turn(**turn_kwargs)
+            result: AdapterResult = await _invoke(prompt, session_id)
+            if result.error and session_id and _STALE_SESSION_RE.search(result.error):
+                logger.warning(
+                    "Room %s agent %s hit stale session %s (%s); retrying with fresh session",
+                    room.id,
+                    agent_id,
+                    session_id,
+                    result.error,
+                )
+                async with lock:
+                    room.session_ids[agent_id] = None
+                    room.seen_msg_ids[agent_id] = []
+                    snapshot = list(room.messages)
+                    fresh_prompt, consumed_ids = build_agent_prompt(
+                        room=room,
+                        agent_id=agent_id,
+                        snapshot_messages=snapshot,
+                        has_session=False,
+                    )
+                session_id = None
+                result = await _invoke(fresh_prompt, None)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            logger.exception("Unhandled exception running %s in room %s", agent_id, room.id)
             result = AdapterResult(text="", session_id=session_id, error=str(exc))
         finally:
             typing_set.discard(agent_id)
             await broadcast({"type": "typing_update", "room_id": room.id, "agents": sorted(typing_set)})
+
+        elapsed = time.monotonic() - started_at
+        if result.error:
+            logger.warning(
+                "Room %s agent %s failed in %.2fs: %s", room.id, agent_id, elapsed, result.error
+            )
+        else:
+            logger.info("Room %s agent %s replied in %.2fs", room.id, agent_id, elapsed)
 
         is_err = bool(result.error)
         text = f"[Error] {result.error}" if result.error else result.text
@@ -380,9 +434,15 @@ class ChatOrchestrator:
                             )
                             for agent_id in targets
                         ),
-                        return_exceptions=False,
+                        return_exceptions=True,
                     )
-                    round_messages.extend(results)
+                    for item in results:
+                        if isinstance(item, asyncio.CancelledError):
+                            raise item
+                        if isinstance(item, BaseException):
+                            logger.error("Parallel agent turn raised unexpected error: %s", item)
+                            continue
+                        round_messages.append(item)
 
                 if round_index >= max_hops:
                     break

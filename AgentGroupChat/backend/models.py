@@ -44,6 +44,13 @@ class CreateProjectRequest(BaseModel):
     workspace_path: str = Field(min_length=1)
 
 
+class UpdateProjectRequest(BaseModel):
+    """Partial update payload for renaming or repointing a workspace project."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    workspace_path: str | None = None
+
+
 class RoomSettings(BaseModel):
     """Per-room orchestration and safety configuration."""
 

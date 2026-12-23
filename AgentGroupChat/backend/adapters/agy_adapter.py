@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import asyncio
 
-from .base import AdapterResult, parse_json_lines, resolve_executable, run_cli_process
+from .base import (
+    AdapterResult,
+    parse_json_lines,
+    resolve_executable,
+    run_cli_process,
+    truncate_prompt_preserving_header,
+)
 
 
 def parse_agy_output(stdout: str, stderr: str, returncode: int) -> AdapterResult:
@@ -65,7 +71,8 @@ class AgyAdapter:
     ) -> AdapterResult:
         # Pass prompt attached to --print= so --print never swallows adjacent flags.
         # Keep --disable-slash-commands so chat text containing '/...' isn't expanded as a CLI command.
-        safe_prompt = prompt if len(prompt) <= 6500 else prompt[-6500:]
+        # Preserve the opening header (workspace/safety rules) when trimming long prompts.
+        safe_prompt = truncate_prompt_preserving_header(prompt, 6500)
         cmd = [
             self.executable,
             "--output-format=stream-json",
