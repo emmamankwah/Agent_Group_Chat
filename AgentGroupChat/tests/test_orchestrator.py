@@ -285,3 +285,53 @@ def test_orchestrator_streams_deltas_with_matching_final_message_id() -> None:
         assert added[0]["message"]["text"] == "Hello world"
 
     asyncio.run(_run())
+
+
+def test_default_settings_stop_after_single_answer_without_looping() -> None:
+    async def _run() -> None:
+        agy = FakeAdapter("agy", ["Here is the answer. @codex @opencode"])
+        codex = FakeAdapter("codex", ["Agreed! @agy"])
+        opencode = FakeAdapter("opencode", ["Sounds good @all"])
+
+        orch = ChatOrchestrator(adapters={"agy": agy, "codex": codex, "opencode": opencode})
+        room = Room(
+            id="r-no-loop",
+            name="No Loop",
+            messages=[Message(sender="user", text="Explain this function")],
+        )
+        assert room.settings.max_followup_rounds == 0
+
+        events: list[dict] = []
+
+        async def broadcast(ev: dict) -> None:
+            events.append(ev)
+
+        await orch.run_rounds(
+            room=room,
+            initial_targets=["agy", "codex", "opencode"],
+            broadcast=broadcast,
+            save_fn=lambda r: r,
+            lock=asyncio.Lock(),
+            allow_followups=True,
+        )
+
+        # Each agent answers once and stops — zero follow-up loop!
+        assert len(agy.prompts) == 1
+        assert len(codex.prompts) == 1
+        assert len(opencode.prompts) == 1
+        assert any(ev["type"] == "run_finished" for ev in events)
+
+    asyncio.run(_run())
+
+
+def test_followup_targets_ignore_code_mentions_and_failed_agents() -> None:
+    msgs = [
+        Message(
+            sender="agy",
+            text="Use `@codex` in inline code or:\n```js\n// @opencode @all\n```\nDone.",
+        ),
+        Message(sender="codex", text="[Error] Quota reached", is_error=True),
+        Message(sender="opencode", text="Handing over to @codex now."),
+    ]
+    assert resolve_followup_targets(msgs[:1]) == []
+    assert resolve_followup_targets(msgs, exclude_agents={"codex"}) == []

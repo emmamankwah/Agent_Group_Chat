@@ -34,6 +34,8 @@ _MENTION_ALIASES: dict[str, str] = {
     "everyone": "all",
 }
 _MENTION_RE = re.compile(r"(?<![A-Za-z0-9_])@([A-Za-z0-9_]+)")
+_FENCED_CODE_RE = re.compile(r"```[\s\S]*?```")
+_INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 _QUOTED_WIN_PATH_RE = re.compile(r"""["'`]([A-Za-z]:[\\/][^"'`\r\n]+)["'`]""")
 _UNQUOTED_WIN_PATH_RE = re.compile(r"""(?<![A-Za-z0-9_])([A-Za-z]:[\\/][^\s"'`<>|*?\r\n]+)""")
 
@@ -104,20 +106,30 @@ def resolve_user_targets(text: str, reply_to_sender: SenderId | None = None) -> 
     return list(ALL_AGENTS)
 
 
-def resolve_followup_targets(round_messages: list[Message]) -> list[AgentId]:
+def _strip_code_spans(text: str) -> str:
+    """Remove fenced code blocks and inline code spans before scanning for live mentions."""
+    without_fences = _FENCED_CODE_RE.sub(" ", text)
+    return _INLINE_CODE_RE.sub(" ", without_fences)
+
+
+def resolve_followup_targets(
+    round_messages: list[Message],
+    exclude_agents: set[AgentId] | None = None,
+) -> list[AgentId]:
     """Determine which agents were @mentioned by other agents in the finished round."""
+    excluded = exclude_agents or set()
     targets: list[AgentId] = []
     for msg in round_messages:
         if msg.is_error or msg.sender == "user":
             continue
-        mentions = parse_mentions(msg.text)
+        mentions = parse_mentions(_strip_code_spans(msg.text))
         if "all" in mentions:
             for agent in ALL_AGENTS:
-                if agent != msg.sender and agent not in targets:
+                if agent != msg.sender and agent not in excluded and agent not in targets:
                     targets.append(agent)
             continue
         for m in mentions:
-            if m in ALL_AGENTS and m != msg.sender and m not in targets:
+            if m in ALL_AGENTS and m != msg.sender and m not in excluded and m not in targets:
                 targets.append(m)  # type: ignore[arg-type]
     return targets
 
@@ -199,6 +211,12 @@ def build_agent_prompt(
         else " Edit mode is ENABLED; you may create or modify files when requested."
     )
 
+    followup_rule = (
+        "- Give one complete, direct answer to the user and stop. Do NOT tag other agents to continue chatting.\n"
+        if room.settings.max_followup_rounds == 0
+        else "- Answer the user directly and stop; only tag another AI (@agy, @codex, @opencode, or @all) if a follow-up from them is truly needed.\n"
+    )
+
     if not has_session:
         header = (
             f"You are {my_name} ({my_handle}) in a 4-person group chat room named '{room.name}' "
@@ -206,15 +224,20 @@ def build_agent_prompt(
             f"{project_context}{safety_note}\n"
             "Group chat rules:\n"
             "- Reply naturally, concisely, and directly like a teammate in a WhatsApp group chat.\n"
-            "- Only tag another AI (@agy, @codex, @opencode, or @all) if you genuinely want a follow-up answer from them.\n"
+            f"{followup_rule}"
             "- Do NOT roleplay or speak on behalf of the other participants.\n\n"
             "Messages so far:\n"
         )
     else:
+        short_rule = (
+            "Give one direct answer and stop; do not trigger back-and-forth chatter."
+            if room.settings.max_followup_rounds == 0
+            else "Answer directly and stop; only tag another AI if a follow-up is truly needed."
+        )
         header = (
             f"[Group Chat Updates for {my_name} ({my_handle})]\n"
             f"{project_context}{safety_note}\n"
-            "Only tag @agy / @codex / @opencode / @all if you want another follow-up reply.\n\n"
+            f"{short_rule}\n\n"
         )
 
     return f"{header}{transcript}\n\nRespond as {my_name}:", consumed_ids
@@ -469,6 +492,7 @@ class ChatOrchestrator:
         targets = initial_targets
         round_index = 0
         max_hops = room.settings.max_followup_rounds if allow_followups else 0
+        failed_agents: set[AgentId] = set()
 
         try:
             while targets:
@@ -530,9 +554,13 @@ class ChatOrchestrator:
                             continue
                         round_messages.append(item)
 
+                for msg in round_messages:
+                    if msg.is_error and msg.sender in ALL_AGENTS:
+                        failed_agents.add(msg.sender)  # type: ignore[arg-type]
+
                 if round_index >= max_hops:
                     break
-                targets = resolve_followup_targets(round_messages)
+                targets = resolve_followup_targets(round_messages, exclude_agents=failed_agents)
                 round_index += 1
         finally:
             self._typing.pop(room.id, None)

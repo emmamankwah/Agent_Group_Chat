@@ -8,7 +8,7 @@
     "workspace_path": "C:\\",
     "extra_workspace_paths": [],
     "execution_mode": "parallel",
-    "max_followup_rounds": 2,
+    "max_followup_rounds": 0,
     "read_only": true,
     "restrict_to_workspace": true,
     "turn_timeout_seconds": 180

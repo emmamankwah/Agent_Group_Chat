@@ -57,7 +57,7 @@ class RoomSettings(BaseModel):
     workspace_path: str = Field(default_factory=lambda: str(Path.cwd()))
     extra_workspace_paths: list[str] = Field(default_factory=list)
     execution_mode: ExecutionMode = "parallel"
-    max_followup_rounds: int = Field(default=2, ge=0, le=5)
+    max_followup_rounds: int = Field(default=0, ge=0, le=5)
     read_only: bool = False
     restrict_to_workspace: bool = False
     turn_timeout_seconds: int = Field(default=180, ge=15, le=900)

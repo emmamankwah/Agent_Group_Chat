@@ -729,7 +729,7 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
                     broadcast=lambda ev: broadcast_room(room_id, ev),
                     save_fn=save_and_cache,
                     lock=store.lock_for(room_id),
-                    allow_followups=True,
+                    allow_followups=False,
                 )
                 continue
 
