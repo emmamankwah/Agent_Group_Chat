@@ -1,13 +1,13 @@
 const PARTICIPANTS = {
-  user: { name: "You", handle: "@you", color: "#5eead4" },
-  agy: { name: "Antigravity", handle: "@agy", color: "#60a5fa" },
-  codex: { name: "Codex", handle: "@codex", color: "#34d399" },
-  opencode: { name: "OpenCode", handle: "@opencode", color: "#fbbf24" },
+  user: { name: "You", handle: "@you", short: "YO", color: "#25d366" },
+  agy: { name: "Antigravity", handle: "@agy", short: "AG", color: "#53bdeb" },
+  codex: { name: "Codex", handle: "@codex", short: "CX", color: "#34d399" },
+  opencode: { name: "OpenCode", handle: "@opencode", short: "OC", color: "#fbbf24" },
 };
 
 const MENTION_CHOICES = [
-  { handle: "@all", label: "All 3 AI Agents", color: "#edf2f7" },
-  { handle: "@agy", label: "Antigravity", color: "#60a5fa" },
+  { handle: "@all", label: "All 3 AI Agents", color: "#e9edef" },
+  { handle: "@agy", label: "Antigravity", color: "#53bdeb" },
   { handle: "@codex", label: "Codex", color: "#34d399" },
   { handle: "@opencode", label: "OpenCode", color: "#fbbf24" },
 ];
@@ -36,6 +36,7 @@ const state = {
   renamingRoomId: null,
   settingsDirty: false,
   lastRenderedDateKey: null,
+  lastRenderedSender: null,
 };
 
 const el = {
@@ -64,6 +65,8 @@ const el = {
   roomAvatar: document.getElementById("roomAvatar"),
   roomTitle: document.getElementById("roomTitle"),
   renameRoomBtn: document.getElementById("renameRoomBtn"),
+  headerContextSep: document.getElementById("headerContextSep"),
+  headerAgentStack: document.getElementById("headerAgentStack"),
   roomProjectContext: document.getElementById("roomProjectContext"),
   roomProjectName: document.getElementById("roomProjectName"),
   workspacePathInput: document.getElementById("workspacePathInput"),
@@ -468,7 +471,10 @@ function clearSessionHeaderAndDock() {
   clearReplyTarget();
   hideMentionPopup();
   el.renameRoomBtn.classList.add("hidden");
+  el.headerContextSep.classList.add("hidden");
+  el.headerAgentStack.classList.add("hidden");
   el.modeBadge.classList.add("hidden");
+  syncPresenceIndicators();
   el.discussBtn.classList.add("hidden");
   el.stopBtn.classList.add("hidden");
   el.composerWrap.classList.add("hidden");
@@ -507,6 +513,7 @@ function showEmptyFolderSelected(project) {
   el.roomAvatar.textContent = initials(project.name);
   el.roomTitle.textContent = project.name;
   el.roomProjectContext.textContent = project.workspace_path;
+  el.headerContextSep.classList.remove("hidden");
   el.typingSubtitle.textContent = "No conversations in this folder yet";
   el.typingSubtitle.classList.remove("typing-active");
   el.emptyFolderTitle.textContent = `No conversations in ${project.name}`;
@@ -795,8 +802,8 @@ function renderHistoryList() {
       thread.type = "button";
       thread.className = "history-thread";
       const last = room.last_message;
-      const preview = last
-        ? `${PARTICIPANTS[last.sender]?.name || last.sender}: ${last.text}`
+      const previewHtml = last
+        ? `<span class="thread-preview-sender">${escapeHtml(PARTICIPANTS[last.sender]?.name || last.sender)}:</span> ${escapeHtml(last.text)}`
         : "No messages yet";
       const time = last?.timestamp ? formatTime(last.timestamp) : "";
       thread.innerHTML = `
@@ -807,7 +814,7 @@ function renderHistoryList() {
             ${room.is_running ? '<span class="thread-running" title="Agents are replying"></span>' : ""}
             ${time ? `<span class="thread-time">${escapeHtml(time)}</span>` : ""}
           </span>
-          <span class="thread-preview">${escapeHtml(preview)}</span>
+          <span class="thread-preview">${previewHtml}</span>
         </span>
       `;
       thread.addEventListener("click", () => {
@@ -994,6 +1001,8 @@ function renderRoomHeader() {
   el.roomAvatar.textContent = initials(state.room.name);
   el.roomTitle.textContent = state.room.name;
   el.renameRoomBtn.classList.remove("hidden");
+  el.headerContextSep.classList.remove("hidden");
+  el.headerAgentStack.classList.remove("hidden");
   const s = state.room.settings;
   const projectName = state.room.project_name || "Unassigned project";
   el.roomProjectContext.textContent = `${projectName} · ${s.workspace_path}`;
@@ -1007,9 +1016,18 @@ function renderRoomHeader() {
     s.max_followup_rounds
   } hop${s.max_followup_rounds === 1 ? "" : "s"}`;
   renderTypingSubtitle();
+  syncPresenceIndicators();
+}
+
+function syncPresenceIndicators() {
+  const typingSet = new Set(state.typing || []);
+  document.querySelectorAll(".pill-btn[data-agent], .mini-agent[data-agent]").forEach((node) => {
+    node.classList.toggle("is-typing", typingSet.has(node.dataset.agent));
+  });
 }
 
 function renderTypingSubtitle() {
+  syncPresenceIndicators();
   if (!state.room) return;
   if (!state.typing.length) {
     el.typingSubtitle.textContent = "You, Antigravity, Codex, OpenCode";
@@ -1028,12 +1046,19 @@ function renderInChatTypingIndicator() {
     if (existing) existing.remove();
     return;
   }
+  const avatarsHtml = state.typing
+    .map((id) => {
+      const meta = PARTICIPANTS[id] || { short: initials(id) };
+      const cls = id === "agy" ? "mini-agy" : id === "codex" ? "mini-codex" : "mini-opencode";
+      return `<span class="mini-agent ${cls}">${escapeHtml(meta.short || initials(meta.name))}</span>`;
+    })
+    .join("");
   const names = state.typing.map((id) => PARTICIPANTS[id]?.name || id);
-  const label = names.length === 1 ? `${names[0]} is thinking` : `${names.join(", ")} are thinking`;
+  const label = names.length === 1 ? `${names[0]} is typing` : `${names.join(", ")} are typing`;
   const row = existing || document.createElement("div");
   row.id = "typingIndicator";
   row.className = "typing-row";
-  row.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span><span>${escapeHtml(label)}</span>`;
+  row.innerHTML = `<span class="typing-avatars">${avatarsHtml}</span><span class="typing-dots"><span></span><span></span><span></span></span><span>${escapeHtml(label)}</span>`;
   const shouldStick = isNearBottom();
   el.messagesContainer.appendChild(row);
   if (shouldStick) {
@@ -1134,6 +1159,7 @@ function updateScrollBottomBtn() {
 function renderAllMessages() {
   el.messagesContainer.innerHTML = "";
   state.lastRenderedDateKey = null;
+  state.lastRenderedSender = null;
   if (!state.room || !state.room.messages.length) {
     el.messagesContainer.appendChild(el.emptyState);
     el.emptyState.classList.remove("hidden");
@@ -1153,19 +1179,33 @@ function appendMessageBubble(msg, scrollToBottom) {
     el.emptyState.remove();
   }
 
+  let dateChanged = false;
   const dKey = dateKeyFor(msg.timestamp);
   if (dKey && dKey !== state.lastRenderedDateKey) {
     state.lastRenderedDateKey = dKey;
+    state.lastRenderedSender = null;
+    dateChanged = true;
     const divider = document.createElement("div");
     divider.className = "date-divider";
     divider.innerHTML = `<span>${escapeHtml(formatDateLabel(msg.timestamp))}</span>`;
     el.messagesContainer.appendChild(divider);
   }
 
-  const meta = PARTICIPANTS[msg.sender] || { name: msg.sender, color: "#94a3b8" };
+  const isContinuation = !dateChanged && state.lastRenderedSender === msg.sender && !msg.reply_to_id;
+  state.lastRenderedSender = msg.sender;
+
+  const meta = PARTICIPANTS[msg.sender] || {
+    name: msg.sender,
+    handle: `@${msg.sender}`,
+    short: initials(msg.sender),
+    color: "#94a3b8",
+  };
   const row = document.createElement("div");
-  row.className = `msg-row ${msg.sender === "user" ? "from-user" : "from-agent"}`;
+  row.className = `msg-row ${msg.sender === "user" ? "from-user" : "from-agent"} ${
+    isContinuation ? "is-continuation" : "is-group-start"
+  }`;
   row.dataset.msgId = msg.id;
+  row.dataset.sender = msg.sender;
 
   const { html, codeBlocks } = renderMarkdown(msg.text);
 
@@ -1173,7 +1213,7 @@ function appendMessageBubble(msg, scrollToBottom) {
   if (msg.reply_to_id && state.room) {
     const quoted = state.room.messages.find((m) => m.id === msg.reply_to_id);
     if (quoted) {
-      const qMeta = PARTICIPANTS[quoted.sender] || { name: quoted.sender, color: "#5eead4" };
+      const qMeta = PARTICIPANTS[quoted.sender] || { name: quoted.sender, color: "#25d366" };
       quoteHtml = `
         <div class="quote-box" data-jump-id="${escapeHtml(quoted.id)}" style="border-left-color:${qMeta.color}">
           <div class="quote-sender" style="color:${qMeta.color}">${escapeHtml(qMeta.name)}</div>
@@ -1183,28 +1223,42 @@ function appendMessageBubble(msg, scrollToBottom) {
     }
   }
 
-  const roundLabel = msg.round_index > 0 ? `<span>follow-up #${msg.round_index}</span>` : "";
+  const roundLabel =
+    msg.round_index > 0 ? `<span class="round-pill">follow-up #${msg.round_index}</span>` : "";
+
+  const ticksHtml =
+    msg.sender === "user"
+      ? `<span class="msg-ticks" title="Sent"><svg viewBox="0 0 18 12" width="14" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L10.5 2"/><path d="M6.5 6.5l3.2 3.2L16 2"/></svg></span>`
+      : "";
 
   const avatarHtml =
     msg.sender === "user"
       ? ""
-      : `<div class="msg-avatar" style="color:${meta.color};border-color:${meta.color}55;background:${meta.color}1f">${escapeHtml(initials(meta.name))}</div>`;
+      : isContinuation
+        ? `<div class="msg-avatar-spacer" aria-hidden="true"></div>`
+        : `<div class="msg-avatar" style="color:${meta.color};border-color:${meta.color}66;background:${meta.color}22">${escapeHtml(meta.short || initials(meta.name))}</div>`;
+
+  const headerHtml = isContinuation
+    ? ""
+    : `<div class="bubble-header">
+        <span class="sender-name" style="color:${meta.color}">${escapeHtml(meta.name)}</span>
+        ${msg.sender !== "user" && meta.handle ? `<span class="sender-handle">${escapeHtml(meta.handle)}</span>` : ""}
+      </div>`;
 
   row.innerHTML = `
     ${avatarHtml}
     <div class="bubble ${msg.is_error ? "is-error" : ""}">
-      <div class="bubble-header">
-        <span class="sender-name" style="color:${meta.color}">${escapeHtml(meta.name)}</span>
-        <div class="bubble-actions">
-          <button type="button" class="bubble-action-btn copy-msg-btn" title="Copy message">Copy</button>
-          <button type="button" class="bubble-action-btn reply-btn" title="Quote reply">Reply</button>
-        </div>
+      <div class="bubble-actions">
+        <button type="button" class="bubble-action-btn copy-msg-btn" title="Copy message">Copy</button>
+        <button type="button" class="bubble-action-btn reply-btn" title="Quote reply">Reply</button>
       </div>
+      ${headerHtml}
       ${quoteHtml}
       <div class="bubble-body">${html}</div>
       <div class="bubble-footer">
         ${roundLabel}
         <span>${escapeHtml(formatTime(msg.timestamp))}</span>
+        ${ticksHtml}
       </div>
     </div>
   `;
@@ -1464,7 +1518,7 @@ el.brandHomeBtn.addEventListener("click", () => {
   closeMobileSidebar();
 });
 
-document.querySelectorAll(".pill-btn[data-mention]").forEach((btn) => {
+document.querySelectorAll(".pill-btn[data-mention], .quick-mention-chip[data-mention]").forEach((btn) => {
   btn.addEventListener("click", () => insertTextAtCursor(btn.dataset.mention));
 });
 
