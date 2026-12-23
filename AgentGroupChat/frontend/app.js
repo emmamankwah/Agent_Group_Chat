@@ -71,6 +71,8 @@ const el = {
   newProjectWorkspace: document.getElementById("newProjectWorkspace"),
   cancelProjectBtn: document.getElementById("cancelProjectBtn"),
   createProjectBtn: document.getElementById("createProjectBtn"),
+  sidebarToggle: document.getElementById("sidebarToggle"),
+  sidebarOverlay: document.getElementById("sidebarOverlay"),
 };
 
 function escapeHtml(str) {
@@ -246,7 +248,10 @@ function renderRoomList() {
         <div class="room-item-preview">${escapeHtml(preview)}</div>
       </div>
     `;
-    item.addEventListener("click", () => connectRoom(r.id));
+    item.addEventListener("click", () => {
+      connectRoom(r.id);
+      closeMobileSidebar();
+    });
     el.roomList.appendChild(item);
   }
 }
@@ -409,7 +414,13 @@ function appendMessageBubble(msg, scrollToBottom) {
 
   const roundLabel = msg.round_index > 0 ? `<span>follow-up #${msg.round_index}</span>` : "";
 
+  const avatarHtml =
+    msg.sender === "user"
+      ? ""
+      : `<div class="msg-avatar" style="color:${meta.color};border-color:${meta.color}55;background:${meta.color}1f">${escapeHtml(initials(meta.name))}</div>`;
+
   row.innerHTML = `
+    ${avatarHtml}
     <div class="bubble ${msg.is_error ? "is-error" : ""}">
       <div class="bubble-header">
         <span class="sender-name" style="color:${meta.color}">${escapeHtml(meta.name)}</span>
@@ -721,6 +732,18 @@ el.createProjectBtn.addEventListener("click", async () => {
   } catch (err) {
     alert(err.message || "Could not add project. Check the folder path.");
   }
+});
+
+function closeMobileSidebar() {
+  document.body.classList.remove("sidebar-open");
+}
+
+el.sidebarToggle.addEventListener("click", () => {
+  document.body.classList.toggle("sidebar-open");
+});
+el.sidebarOverlay.addEventListener("click", closeMobileSidebar);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMobileSidebar();
 });
 
 loadRooms();
