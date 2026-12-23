@@ -10,6 +10,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from uuid import uuid4
 
 from .adapters import AgyAdapter, CodexAdapter, OpenCodeAdapter
 from .adapters.base import AdapterResult, AgentAdapter
@@ -286,6 +287,67 @@ class ChatOrchestrator:
         adapter = self.adapters[agent_id]
         session_id = room.session_ids.get(agent_id)
         extra_dirs = extract_pointed_dirs(room, list(room.messages))
+        draft_msg_id = uuid4().hex[:12]
+
+        last_sent_at = 0.0
+        last_sent_text = ""
+        pending_text: str | None = None
+        flush_task: asyncio.Task | None = None
+        streamed_any = False
+
+        async def _emit_delta(text_so_far: str) -> None:
+            nonlocal last_sent_at, last_sent_text, streamed_any
+            if text_so_far == last_sent_text:
+                return
+            last_sent_at = time.monotonic()
+            last_sent_text = text_so_far
+            streamed_any = True
+            await broadcast(
+                {
+                    "type": "message_delta",
+                    "room_id": room.id,
+                    "message_id": draft_msg_id,
+                    "sender": agent_id,
+                    "text": text_so_far,
+                    "round_index": round_index,
+                }
+            )
+
+        async def _delayed_flush(delay: float) -> None:
+            nonlocal pending_text
+            try:
+                await asyncio.sleep(delay)
+                if pending_text is not None:
+                    to_send = pending_text
+                    pending_text = None
+                    await _emit_delta(to_send)
+            except asyncio.CancelledError:
+                pass
+
+        async def _cancel_flush() -> None:
+            nonlocal flush_task, pending_text
+            pending_text = None
+            if flush_task is not None and not flush_task.done():
+                flush_task.cancel()
+                try:
+                    await flush_task
+                except asyncio.CancelledError:
+                    pass
+            flush_task = None
+
+        async def _on_delta(accumulated_text: str) -> None:
+            nonlocal pending_text, flush_task
+            if not accumulated_text:
+                return
+            now = time.monotonic()
+            elapsed_since_last = now - last_sent_at
+            if elapsed_since_last >= 0.06 or not streamed_any:
+                await _cancel_flush()
+                await _emit_delta(accumulated_text)
+            else:
+                pending_text = accumulated_text
+                if flush_task is None or flush_task.done():
+                    flush_task = asyncio.create_task(_delayed_flush(0.06 - elapsed_since_last))
 
         async def _invoke(current_prompt: str, current_session_id: str | None) -> AdapterResult:
             turn_kwargs: dict = {
@@ -301,6 +363,8 @@ class ChatOrchestrator:
                 turn_kwargs["restrict_to_workspace"] = room.settings.restrict_to_workspace
             if "extra_dirs" in sig_params:
                 turn_kwargs["extra_dirs"] = extra_dirs
+            if "on_delta" in sig_params:
+                turn_kwargs["on_delta"] = _on_delta
             return await adapter.run_turn(**turn_kwargs)
 
         started_at = time.monotonic()
@@ -314,6 +378,17 @@ class ChatOrchestrator:
                     session_id,
                     result.error,
                 )
+                await _cancel_flush()
+                if streamed_any:
+                    streamed_any = False
+                    last_sent_text = ""
+                    await broadcast(
+                        {
+                            "type": "message_delta_clear",
+                            "room_id": room.id,
+                            "message_id": draft_msg_id,
+                        }
+                    )
                 async with lock:
                     room.session_ids[agent_id] = None
                     room.seen_msg_ids[agent_id] = []
@@ -327,11 +402,21 @@ class ChatOrchestrator:
                 session_id = None
                 result = await _invoke(fresh_prompt, None)
         except asyncio.CancelledError:
+            await _cancel_flush()
+            if streamed_any:
+                await broadcast(
+                    {
+                        "type": "message_delta_clear",
+                        "room_id": room.id,
+                        "message_id": draft_msg_id,
+                    }
+                )
             raise
         except Exception as exc:
             logger.exception("Unhandled exception running %s in room %s", agent_id, room.id)
             result = AdapterResult(text="", session_id=session_id, error=str(exc))
         finally:
+            await _cancel_flush()
             typing_set.discard(agent_id)
             await broadcast({"type": "typing_update", "room_id": room.id, "agents": sorted(typing_set)})
 
@@ -346,6 +431,7 @@ class ChatOrchestrator:
         is_err = bool(result.error)
         text = f"[Error] {result.error}" if result.error else result.text
         msg = Message(
+            id=draft_msg_id,
             sender=agent_id,
             text=text,
             mentions=parse_mentions(text) if not is_err else [],

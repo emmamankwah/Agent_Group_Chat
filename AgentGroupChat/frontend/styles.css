@@ -1352,6 +1352,8 @@ textarea {
   max-width: 72%;
   position: relative;
   animation: bubble-in 0.14s ease both;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
 }
 
 .msg-row.is-continuation {
@@ -1708,6 +1710,35 @@ textarea {
   display: inline-flex;
   align-items: center;
   color: var(--wa-tick-blue);
+}
+
+.msg-ticks.is-pending {
+  color: rgba(233, 237, 239, 0.5);
+}
+
+.bubble.is-streaming {
+  border: 1px solid rgba(0, 168, 132, 0.25);
+}
+
+.streaming-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--wa-green);
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  border-radius: 2px;
+  background: var(--wa-green);
+  animation: cursor-blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes cursor-blink {
+  to { opacity: 0; }
 }
 
 /* In-chat WhatsApp Typing Bubble */

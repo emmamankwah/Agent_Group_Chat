@@ -233,3 +233,55 @@ def test_stale_session_auto_retries_with_fresh_session() -> None:
         assert room.messages[-1].is_error is False
 
     asyncio.run(_run())
+
+
+def test_orchestrator_streams_deltas_with_matching_final_message_id() -> None:
+    class StreamingAdapter:
+        agent_id = "agy"
+
+        async def run_turn(
+            self,
+            prompt: str,
+            workspace_path: str,
+            session_id: str | None = None,
+            read_only: bool = True,
+            timeout_seconds: int = 180,
+            active_procs=None,
+            on_delta=None,
+        ) -> AdapterResult:
+            if on_delta:
+                await on_delta("Hello")
+                await asyncio.sleep(0.08)
+                await on_delta("Hello world")
+            return AdapterResult(text="Hello world", session_id="agy-s99")
+
+    async def _run() -> None:
+        orch = ChatOrchestrator(adapters={"agy": StreamingAdapter()})
+        room = Room(
+            id="r-stream",
+            name="Stream Test",
+            messages=[Message(sender="user", text="@agy hi")],
+        )
+        events: list[dict] = []
+
+        async def broadcast(ev: dict) -> None:
+            events.append(ev)
+
+        await orch.run_rounds(
+            room=room,
+            initial_targets=["agy"],
+            broadcast=broadcast,
+            save_fn=lambda r: r,
+            lock=asyncio.Lock(),
+            allow_followups=False,
+        )
+
+        deltas = [ev for ev in events if ev["type"] == "message_delta"]
+        added = [ev for ev in events if ev["type"] == "message_added"]
+        assert len(deltas) >= 1
+        assert deltas[0]["text"] == "Hello"
+        assert len(added) == 1
+        assert added[0]["message"]["id"] == deltas[0]["message_id"]
+        assert added[0]["message"]["text"] == "Hello world"
+
+    asyncio.run(_run())

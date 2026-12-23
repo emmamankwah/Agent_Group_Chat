@@ -142,3 +142,42 @@ def test_project_update_and_delete_protection(tmp_path: Path, monkeypatch) -> No
         assert detached_room["project_id"] is None
 
     asyncio.run(_run())
+
+
+def test_raw_binary_attachment_upload_and_store_caching(tmp_path: Path, monkeypatch) -> None:
+    ws_dir, _ = _setup_isolated_server(tmp_path, monkeypatch)
+
+    class DummyRequest:
+        def __init__(self, body: bytes, content_type: str) -> None:
+            self._body = body
+            self.headers = {"content-type": content_type, "content-length": str(len(body))}
+
+        async def body(self) -> bytes:
+            return self._body
+
+    async def _run() -> None:
+        proj = await server_main.create_project(
+            CreateProjectRequest(name="FastProj", workspace_path=str(ws_dir))
+        )
+        # ProjectStore should now serve from in-memory cache.
+        assert server_main.project_store._cache is not None
+        assert len(server_main.project_store.list_projects()) == 1
+
+        room = await server_main.create_room(
+            CreateRoomRequest(name="Fast Room", project_id=proj["id"])
+        )
+        raw_png = b"\x89PNG\r\n\x1a\nBINARYDATA"
+        att = await server_main.upload_attachment_raw(
+            room["id"],
+            DummyRequest(raw_png, "image/png"),  # type: ignore[arg-type]
+            name="fast.png",
+        )
+        assert att["is_image"] is True
+        assert att["size"] == len(raw_png)
+        assert Path(att["local_path"]).read_bytes() == raw_png
+
+        rooms_list = await server_main.list_rooms()
+        assert len(rooms_list) == 1
+        assert rooms_list[0]["id"] == room["id"]
+
+    asyncio.run(_run())

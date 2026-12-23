@@ -42,6 +42,8 @@ const state = {
   lastRenderedSender: null,
   pendingAttachments: [], // [{ tempId, name, size, mime_type, is_image, previewUrl, uploading, attachment }]
   dragDepth: 0,
+  streamingBubbles: new Map(), // message_id -> { row, bodyEl, text, rafId }
+  optimisticBubbles: new Map(), // client_id -> row
 };
 
 const el = {
@@ -490,15 +492,26 @@ async function handleFilesSelected(fileList) {
     renderAttachmentPreviewBar();
 
     try {
-      const content_base64 = await readFileAsBase64(file);
-      const uploaded = await api(`/api/rooms/${encodeURIComponent(roomId)}/attachments`, {
-        method: "POST",
-        body: JSON.stringify({
-          name: entry.name,
-          mime_type: entry.mime_type,
-          content_base64,
-        }),
-      });
+      const uploadRes = await fetch(
+        `/api/rooms/${encodeURIComponent(roomId)}/attachments/raw?name=${encodeURIComponent(entry.name)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": entry.mime_type || "application/octet-stream" },
+          body: file,
+        }
+      );
+      if (!uploadRes.ok) {
+        let msg = `HTTP ${uploadRes.status}`;
+        const raw = await uploadRes.text();
+        try {
+          const parsed = JSON.parse(raw);
+          if (typeof parsed.detail === "string") msg = parsed.detail;
+        } catch {
+          if (raw) msg = raw;
+        }
+        throw new Error(msg);
+      }
+      const uploaded = await uploadRes.json();
       if (state.currentRoomId !== roomId) {
         if (entry.previewUrl) URL.revokeObjectURL(entry.previewUrl);
         return;
@@ -705,8 +718,108 @@ function updateRailBadge() {
   el.railRoomBadge.classList.toggle("hidden", count === 0);
 }
 
+function clearStreamingAndOptimistic() {
+  for (const entry of state.streamingBubbles.values()) {
+    if (entry.rafId) cancelAnimationFrame(entry.rafId);
+    entry.row.remove();
+  }
+  state.streamingBubbles.clear();
+  for (const row of state.optimisticBubbles.values()) {
+    row.remove();
+  }
+  state.optimisticBubbles.clear();
+}
+
+function syncRoomSummaryInState(roomId, patch) {
+  const idx = state.rooms.findIndex((r) => r.id === roomId);
+  if (idx < 0) return;
+  state.rooms[idx] = { ...state.rooms[idx], ...patch };
+  updateRailBadge();
+  renderProjectList();
+  renderLandingFolders();
+  renderHistoryList();
+}
+
+function upsertStreamingBubble(data) {
+  const msgId = data.message_id;
+  if (!msgId || !state.room) return;
+  if (el.emptyState.parentNode === el.messagesContainer) {
+    el.emptyState.remove();
+  }
+
+  let entry = state.streamingBubbles.get(msgId);
+  if (!entry) {
+    const meta = PARTICIPANTS[data.sender] || {
+      name: data.sender,
+      handle: `@${data.sender}`,
+      short: initials(data.sender),
+      color: "#94a3b8",
+    };
+    const row = document.createElement("div");
+    row.className = "msg-row from-agent is-group-start";
+    row.dataset.msgId = msgId;
+    row.dataset.sender = data.sender;
+    const roundLabel =
+      data.round_index > 0 ? `<span class="round-pill">follow-up #${data.round_index}</span>` : "";
+
+    row.innerHTML = `
+      <div class="msg-avatar" style="color:${meta.color};background:${meta.color}24">${escapeHtml(meta.short || initials(meta.name))}</div>
+      <div class="bubble is-streaming">
+        <svg class="bubble-tail" viewBox="0 0 8 13" aria-hidden="true"><path fill="currentColor" d="M1.533 3.568L8 12.193V1H2.812C1.042 1 .474 2.156 1.533 3.568z"></path></svg>
+        <div class="bubble-header">
+          <span class="sender-name" style="color:${meta.color}">${escapeHtml(meta.name)}</span>
+          ${meta.handle ? `<span class="sender-handle">~ ${escapeHtml(meta.handle)}</span>` : ""}
+        </div>
+        <div class="bubble-body"></div>
+        <div class="bubble-footer">
+          ${roundLabel}
+          <span class="streaming-badge">streaming...</span>
+        </div>
+      </div>
+    `;
+
+    const typingRow = document.getElementById("typingIndicator");
+    if (typingRow && typingRow.parentNode === el.messagesContainer) {
+      el.messagesContainer.insertBefore(row, typingRow);
+    } else {
+      el.messagesContainer.appendChild(row);
+    }
+
+    entry = {
+      row,
+      bodyEl: row.querySelector(".bubble-body"),
+      text: "",
+      rafId: null,
+    };
+    state.streamingBubbles.set(msgId, entry);
+  }
+
+  entry.text = data.text || "";
+  if (!entry.rafId) {
+    entry.rafId = requestAnimationFrame(() => {
+      entry.rafId = null;
+      const shouldStick = isNearBottom();
+      const { html } = renderMarkdown(entry.text);
+      entry.bodyEl.innerHTML = `${html}<span class="stream-cursor" aria-hidden="true"></span>`;
+      if (shouldStick) {
+        el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
+      }
+      updateScrollBottomBtn();
+    });
+  }
+}
+
+function removeStreamingBubble(msgId) {
+  const entry = state.streamingBubbles.get(msgId);
+  if (!entry) return;
+  if (entry.rafId) cancelAnimationFrame(entry.rafId);
+  entry.row.remove();
+  state.streamingBubbles.delete(msgId);
+}
+
 function clearSessionControls() {
   closeActiveSocket();
+  clearStreamingAndOptimistic();
   state.room = null;
   state.currentRoomId = null;
   state.isRunning = false;
@@ -1168,36 +1281,75 @@ function connectRoom(roomId) {
       state.typing = data.typing || [];
       state.settingsDirty = false;
       el.settingsDirtyDot.classList.add("hidden");
+      syncRoomSummaryInState(state.room.id, {
+        name: state.room.name,
+        project_id: state.room.project_id,
+        project_name: state.room.project_name,
+        settings: state.room.settings,
+        message_count: state.room.messages.length,
+        last_message: state.room.messages.length
+          ? state.room.messages[state.room.messages.length - 1]
+          : null,
+        is_running: state.isRunning,
+      });
       renderRoomHeader();
       renderSettings();
-      renderProjectList();
-      renderHistoryList();
       renderSessionProjectOptions();
       renderAllMessages();
       updateRunControls();
-      loadRoomsQuietly();
+    } else if (data.type === "message_delta") {
+      if (!state.room) return;
+      upsertStreamingBubble(data);
+    } else if (data.type === "message_delta_clear") {
+      removeStreamingBubble(data.message_id);
     } else if (data.type === "message_added") {
       if (!state.room) return;
       const shouldStick = isNearBottom();
-      if (!state.room.messages.some((m) => m.id === data.message.id)) {
-        state.room.messages.push(data.message);
-        appendMessageBubble(data.message, shouldStick);
+      const msg = data.message;
+      let replaceNode = null;
+      if (data.client_id && state.optimisticBubbles.has(data.client_id)) {
+        replaceNode = state.optimisticBubbles.get(data.client_id);
+        state.optimisticBubbles.delete(data.client_id);
+      } else if (state.streamingBubbles.has(msg.id)) {
+        const entry = state.streamingBubbles.get(msg.id);
+        if (entry.rafId) cancelAnimationFrame(entry.rafId);
+        replaceNode = entry.row;
+        state.streamingBubbles.delete(msg.id);
+      }
+
+      if (!state.room.messages.some((m) => m.id === msg.id)) {
+        state.room.messages.push(msg);
+        appendMessageBubble(msg, shouldStick, { replaceNode });
+      } else if (replaceNode) {
+        replaceNode.remove();
       }
       renderInChatTypingIndicator();
-      loadRoomsQuietly();
+      syncRoomSummaryInState(state.room.id, {
+        message_count: state.room.messages.length,
+        last_message: msg,
+        is_running: state.isRunning,
+      });
     } else if (data.type === "typing_update") {
       state.typing = data.agents || [];
       if (state.typing.length > 0) state.isRunning = true;
       renderTypingSubtitle();
       renderInChatTypingIndicator();
       updateRunControls();
+      if (state.room) {
+        syncRoomSummaryInState(state.room.id, { is_running: state.isRunning });
+      }
     } else if (data.type === "run_finished") {
       state.isRunning = false;
       state.typing = [];
+      for (const id of Array.from(state.streamingBubbles.keys())) {
+        removeStreamingBubble(id);
+      }
       renderTypingSubtitle();
       renderInChatTypingIndicator();
       updateRunControls();
-      loadRoomsQuietly();
+      if (state.room) {
+        syncRoomSummaryInState(state.room.id, { is_running: false });
+      }
     } else if (data.type === "room_updated") {
       if (state.room && state.room.id === data.room_id) {
         state.room.name = data.name;
@@ -1213,10 +1365,22 @@ function connectRoom(roomId) {
         renderRoomHeader();
         renderSettings();
       }
-      loadRoomsQuietly();
+      syncRoomSummaryInState(data.room_id, {
+        name: data.name,
+        ...(data.project_id !== undefined ? { project_id: data.project_id } : {}),
+        ...(data.project_name !== undefined ? { project_name: data.project_name } : {}),
+        settings: data.settings,
+      });
+    } else if (data.type === "room_deleted") {
+      showToast("This group chat was deleted.", "info");
+      loadRooms();
     } else if (data.type === "error") {
       state.isRunning = false;
       state.typing = [];
+      for (const row of state.optimisticBubbles.values()) {
+        row.remove();
+      }
+      state.optimisticBubbles.clear();
       renderTypingSubtitle();
       renderInChatTypingIndicator();
       updateRunControls();
@@ -1432,6 +1596,7 @@ function updateScrollBottomBtn() {
 }
 
 function renderAllMessages() {
+  clearStreamingAndOptimistic();
   el.messagesContainer.innerHTML = "";
   state.lastRenderedDateKey = null;
   state.lastRenderedSender = null;
@@ -1449,14 +1614,15 @@ function renderAllMessages() {
   updateScrollBottomBtn();
 }
 
-function appendMessageBubble(msg, scrollToBottom) {
+function appendMessageBubble(msg, scrollToBottom, options = {}) {
+  const { replaceNode = null, isPending = false } = options;
   if (el.emptyState.parentNode === el.messagesContainer) {
     el.emptyState.remove();
   }
 
   let dateChanged = false;
   const dKey = dateKeyFor(msg.timestamp);
-  if (dKey && dKey !== state.lastRenderedDateKey) {
+  if (!replaceNode && dKey && dKey !== state.lastRenderedDateKey) {
     state.lastRenderedDateKey = dKey;
     state.lastRenderedSender = null;
     dateChanged = true;
@@ -1466,8 +1632,12 @@ function appendMessageBubble(msg, scrollToBottom) {
     el.messagesContainer.appendChild(divider);
   }
 
-  const isContinuation = !dateChanged && state.lastRenderedSender === msg.sender && !msg.reply_to_id;
-  state.lastRenderedSender = msg.sender;
+  const isContinuation = replaceNode
+    ? replaceNode.classList.contains("is-continuation")
+    : !dateChanged && state.lastRenderedSender === msg.sender && !msg.reply_to_id;
+  if (!isPending) {
+    state.lastRenderedSender = msg.sender;
+  }
 
   const isUser = msg.sender === "user";
   const meta = PARTICIPANTS[msg.sender] || {
@@ -1547,7 +1717,9 @@ function appendMessageBubble(msg, scrollToBottom) {
     msg.round_index > 0 ? `<span class="round-pill">follow-up #${msg.round_index}</span>` : "";
 
   const ticksHtml = isUser
-    ? `<span class="msg-ticks" title="Delivered"><svg viewBox="0 0 18 12" width="15" height="10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L10.5 2"/><path d="M6.5 6.5l3.2 3.2L16 2"/></svg></span>`
+    ? isPending
+      ? `<span class="msg-ticks is-pending" title="Sending"><svg viewBox="0 0 12 12" width="11" height="10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 6.5l3 3L10.5 2"/></svg></span>`
+      : `<span class="msg-ticks" title="Delivered"><svg viewBox="0 0 18 12" width="15" height="10" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6.5l3.2 3.2L10.5 2"/><path d="M6.5 6.5l3.2 3.2L16 2"/></svg></span>`
     : "";
 
   const avatarHtml = isUser
@@ -1632,17 +1804,22 @@ function appendMessageBubble(msg, scrollToBottom) {
     });
   });
 
-  const typingRow = document.getElementById("typingIndicator");
-  if (typingRow && typingRow.parentNode === el.messagesContainer) {
-    el.messagesContainer.insertBefore(row, typingRow);
+  if (replaceNode && replaceNode.parentNode === el.messagesContainer) {
+    el.messagesContainer.replaceChild(row, replaceNode);
   } else {
-    el.messagesContainer.appendChild(row);
+    const typingRow = document.getElementById("typingIndicator");
+    if (typingRow && typingRow.parentNode === el.messagesContainer) {
+      el.messagesContainer.insertBefore(row, typingRow);
+    } else {
+      el.messagesContainer.appendChild(row);
+    }
   }
 
   if (scrollToBottom) {
     el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
   }
   updateScrollBottomBtn();
+  return row;
 }
 
 function jumpToMessage(msgId) {
@@ -1691,12 +1868,28 @@ function sendMessage() {
     showToast("Connection is not ready yet.", "error");
     return;
   }
+  const clientId = `opt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const replyToId = state.replyToId;
+  const optimisticMsg = {
+    id: clientId,
+    sender: "user",
+    text,
+    timestamp: new Date().toISOString(),
+    reply_to_id: replyToId,
+    attachments: readyAttachments,
+    round_index: 0,
+    is_error: false,
+  };
+  const optimisticRow = appendMessageBubble(optimisticMsg, true, { isPending: true });
+  state.optimisticBubbles.set(clientId, optimisticRow);
+
   state.isRunning = true;
   state.ws.send(
     JSON.stringify({
       type: "send_message",
+      client_id: clientId,
       text,
-      reply_to_id: state.replyToId,
+      reply_to_id: replyToId,
       attachments: readyAttachments,
     })
   );

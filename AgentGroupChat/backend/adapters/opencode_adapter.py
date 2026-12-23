@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import asyncio
 
-from .base import AdapterResult, parse_json_lines, resolve_executable, run_cli_process
+from .base import (
+    AdapterResult,
+    OnDeltaCallback,
+    parse_json_line,
+    parse_json_lines,
+    resolve_executable,
+    run_cli_process,
+)
 
 
 def parse_opencode_output(stdout: str, stderr: str, returncode: int) -> AdapterResult:
@@ -58,6 +65,7 @@ class OpenCodeAdapter:
         active_procs: set[asyncio.subprocess.Process] | None = None,
         restrict_to_workspace: bool = False,
         extra_dirs: list[str] | None = None,
+        on_delta: OnDeltaCallback | None = None,
     ) -> AdapterResult:
         cmd = [
             self.executable,
@@ -72,11 +80,29 @@ class OpenCodeAdapter:
         if not read_only:
             cmd.append("--auto")
 
-        rc, stdout, stderr = await run_cli_process(
-            cmd=cmd,
-            cwd=workspace_path,
-            stdin_text=prompt,
-            timeout_seconds=timeout_seconds,
-            active_procs=active_procs,
-        )
+        texts: list[str] = []
+
+        async def _on_line(line: str) -> None:
+            if on_delta is None:
+                return
+            ev = parse_json_line(line)
+            if not ev:
+                return
+            if ev.get("type") == "text" and isinstance(ev.get("part"), dict):
+                part_text = ev["part"].get("text")
+                if isinstance(part_text, str) and part_text.strip():
+                    texts.append(part_text.strip())
+                    await on_delta("\n\n".join(texts))
+
+        kwargs: dict = {
+            "cmd": cmd,
+            "cwd": workspace_path,
+            "stdin_text": prompt,
+            "timeout_seconds": timeout_seconds,
+            "active_procs": active_procs,
+        }
+        if on_delta is not None:
+            kwargs["on_stdout_line"] = _on_line
+
+        rc, stdout, stderr = await run_cli_process(**kwargs)
         return parse_opencode_output(stdout, stderr, rc)

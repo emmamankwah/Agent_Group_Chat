@@ -146,9 +146,13 @@ class ProjectStore:
         self.projects_file = projects_file
         self.projects_file.parent.mkdir(parents=True, exist_ok=True)
         self.lock = asyncio.Lock()
+        self._cache: list[Project] | None = None
 
     def list_projects(self) -> list[Project]:
+        if self._cache is not None:
+            return list(self._cache)
         if not self.projects_file.exists():
+            self._cache = []
             return []
         try:
             payload = json.loads(self.projects_file.read_text(encoding="utf-8"))
@@ -161,7 +165,8 @@ class ProjectStore:
                 projects.append(Project.model_validate(item))
             except Exception as exc:
                 logger.warning("Skipping invalid project entry: %s", exc)
-        return projects
+        self._cache = projects
+        return list(projects)
 
     def save_projects(self, projects: list[Project]) -> None:
         payload = json.dumps(
@@ -170,6 +175,7 @@ class ProjectStore:
             ensure_ascii=False,
         )
         _atomic_write_text(self.projects_file, payload)
+        self._cache = list(projects)
 
     def get_project(self, project_id: str) -> Project | None:
         return next((p for p in self.list_projects() if p.id == project_id), None)
@@ -277,18 +283,24 @@ class GlobalSettingsStore:
         self.settings_file = settings_file
         self.settings_file.parent.mkdir(parents=True, exist_ok=True)
         self.lock = asyncio.Lock()
+        self._cache: GlobalAccessSettings | None = None
 
     def get(self) -> GlobalAccessSettings:
+        if self._cache is not None:
+            return self._cache
         if not self.settings_file.exists():
-            return GlobalAccessSettings()
+            self._cache = GlobalAccessSettings()
+            return self._cache
         try:
-            return GlobalAccessSettings.model_validate_json(
+            self._cache = GlobalAccessSettings.model_validate_json(
                 self.settings_file.read_text(encoding="utf-8")
             )
+            return self._cache
         except Exception as exc:
             logger.warning("Corrupt global settings file %s: %s", self.settings_file, exc)
             return GlobalAccessSettings()
 
     def save(self, settings: GlobalAccessSettings) -> GlobalAccessSettings:
         _atomic_write_text(self.settings_file, settings.model_dump_json(indent=2))
+        self._cache = settings
         return settings

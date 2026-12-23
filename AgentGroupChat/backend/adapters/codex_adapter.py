@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import asyncio
 
-from .base import AdapterResult, parse_json_lines, resolve_executable, run_cli_process
+from .base import (
+    AdapterResult,
+    OnDeltaCallback,
+    parse_json_line,
+    parse_json_lines,
+    resolve_executable,
+    run_cli_process,
+)
 
 
 def parse_codex_output(stdout: str, stderr: str, returncode: int) -> AdapterResult:
@@ -54,6 +61,7 @@ class CodexAdapter:
         active_procs: set[asyncio.subprocess.Process] | None = None,
         restrict_to_workspace: bool = False,
         extra_dirs: list[str] | None = None,
+        on_delta: OnDeltaCallback | None = None,
     ) -> AdapterResult:
         if session_id:
             cmd = [
@@ -86,11 +94,51 @@ class CodexAdapter:
                     cmd.extend(["--add-dir", extra_dir])
             cmd.extend(["-C", workspace_path, "-"])
 
-        rc, stdout, stderr = await run_cli_process(
-            cmd=cmd,
-            cwd=workspace_path,
-            stdin_text=prompt,
-            timeout_seconds=timeout_seconds,
-            active_procs=active_procs,
-        )
+        completed_messages: list[str] = []
+        live_chunks: list[str] = []
+
+        async def _on_line(line: str) -> None:
+            if on_delta is None:
+                return
+            ev = parse_json_line(line)
+            if not ev:
+                return
+            ev_type = ev.get("type")
+            if ev_type == "item.completed" and isinstance(ev.get("item"), dict):
+                item = ev["item"]
+                if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+                    txt = item["text"].strip()
+                    if txt:
+                        completed_messages.append(txt)
+                        live_chunks.clear()
+                        await on_delta("\n\n".join(completed_messages))
+            elif ev_type == "item.updated" and isinstance(ev.get("item"), dict):
+                item = ev["item"]
+                if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
+                    prefix = "\n\n".join(completed_messages)
+                    cur = item["text"].strip()
+                    combined = f"{prefix}\n\n{cur}" if prefix and cur else (cur or prefix)
+                    if combined:
+                        await on_delta(combined)
+            elif ev_type in ("item.agent_message.delta", "agent_message_delta") and isinstance(
+                ev.get("delta"), str
+            ):
+                live_chunks.append(ev["delta"])
+                prefix = "\n\n".join(completed_messages)
+                cur = "".join(live_chunks)
+                combined = f"{prefix}\n\n{cur}" if prefix and cur else (cur or prefix)
+                if combined:
+                    await on_delta(combined)
+
+        kwargs: dict = {
+            "cmd": cmd,
+            "cwd": workspace_path,
+            "stdin_text": prompt,
+            "timeout_seconds": timeout_seconds,
+            "active_procs": active_procs,
+        }
+        if on_delta is not None:
+            kwargs["on_stdout_line"] = _on_line
+
+        rc, stdout, stderr = await run_cli_process(**kwargs)
         return parse_codex_output(stdout, stderr, rc)

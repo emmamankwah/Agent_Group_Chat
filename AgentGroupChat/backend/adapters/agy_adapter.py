@@ -6,6 +6,8 @@ import asyncio
 
 from .base import (
     AdapterResult,
+    OnDeltaCallback,
+    parse_json_line,
     parse_json_lines,
     resolve_executable,
     run_cli_process,
@@ -68,6 +70,7 @@ class AgyAdapter:
         active_procs: set[asyncio.subprocess.Process] | None = None,
         restrict_to_workspace: bool = False,
         extra_dirs: list[str] | None = None,
+        on_delta: OnDeltaCallback | None = None,
     ) -> AdapterResult:
         # Pass prompt attached to --print= so --print never swallows adjacent flags.
         # Keep --disable-slash-commands so chat text containing '/...' isn't expanded as a CLI command.
@@ -94,11 +97,34 @@ class AgyAdapter:
             cmd.append(f"--resume={session_id}")
         cmd.append(f"--print={safe_prompt}")
 
-        rc, stdout, stderr = await run_cli_process(
-            cmd=cmd,
-            cwd=workspace_path,
-            stdin_text=None,
-            timeout_seconds=timeout_seconds,
-            active_procs=active_procs,
-        )
+        deltas: list[str] = []
+
+        async def _on_line(line: str) -> None:
+            if on_delta is None:
+                return
+            ev = parse_json_line(line)
+            if not ev:
+                return
+            event_type = ev.get("event")
+            if event_type == "step_update" and isinstance(ev.get("step_update"), dict):
+                su = ev["step_update"]
+                if su.get("step_type") == "agent_response" and isinstance(su.get("text_delta"), str):
+                    deltas.append(su["text_delta"])
+                    await on_delta("".join(deltas))
+            elif event_type == "result" and isinstance(ev.get("result"), dict):
+                resp = ev["result"].get("response")
+                if isinstance(resp, str) and resp.strip():
+                    await on_delta(resp.strip())
+
+        kwargs: dict = {
+            "cmd": cmd,
+            "cwd": workspace_path,
+            "stdin_text": None,
+            "timeout_seconds": timeout_seconds,
+            "active_procs": active_procs,
+        }
+        if on_delta is not None:
+            kwargs["on_stdout_line"] = _on_line
+
+        rc, stdout, stderr = await run_cli_process(**kwargs)
         return parse_agy_output(stdout, stderr, rc)

@@ -211,3 +211,45 @@ def test_run_cli_process_missing_executable_and_cwd(tmp_path) -> None:
         assert "Workspace directory does not exist" in err2
 
     asyncio.run(_run())
+
+
+def test_adapters_stream_live_deltas(monkeypatch) -> None:
+    agy_lines = [
+        json.dumps({"event": "init", "conversation_id": "agy-s1"}) + "\n",
+        json.dumps(
+            {
+                "event": "step_update",
+                "step_update": {"step_type": "agent_response", "text_delta": "Hel"},
+            }
+        )
+        + "\n",
+        json.dumps(
+            {
+                "event": "step_update",
+                "step_update": {"step_type": "agent_response", "text_delta": "lo!"},
+            }
+        )
+        + "\n",
+        json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "Hello!"}}) + "\n",
+    ]
+
+    async def fake_run(cmd, cwd, stdin_text, timeout_seconds, active_procs=None, on_stdout_line=None):
+        for line in agy_lines:
+            if on_stdout_line:
+                await on_stdout_line(line)
+        return 0, "".join(agy_lines), ""
+
+    monkeypatch.setattr("backend.adapters.agy_adapter.run_cli_process", fake_run)
+
+    async def _run() -> None:
+        seen: list[str] = []
+
+        async def on_delta(text: str) -> None:
+            seen.append(text)
+
+        res = await AgyAdapter("agy").run_turn("hi", r"C:\ws", on_delta=on_delta)
+        assert res.text == "Hello!"
+        assert seen[0] == "Hel"
+        assert "Hello!" in seen
+
+    asyncio.run(_run())

@@ -16,7 +16,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -111,6 +111,14 @@ def get_cached_room(room_id: str) -> Room | None:
     return room
 
 
+def get_all_rooms_cached() -> list[Room]:
+    """Return cached rooms sorted by creation time, lazily hydrating from disk if empty."""
+    if not _rooms_cache:
+        for room in store.list_rooms():
+            _rooms_cache[room.id] = room
+    return sorted(_rooms_cache.values(), key=lambda r: r.created_at)
+
+
 def save_and_cache(room: Room) -> Room:
     """Persist and keep cache synchronized."""
     _rooms_cache[room.id] = room
@@ -158,7 +166,7 @@ async def get_health() -> dict:
     return {
         "status": "ok",
         "uptime_seconds": round(time.monotonic() - _server_started_at, 2),
-        "room_count": len(store.list_rooms()),
+        "room_count": len(get_all_rooms_cached()),
         "project_count": len(project_store.list_projects()),
         "active_runs": orchestrator.active_room_ids(),
         "ws_connections": sum(len(clients) for clients in _ws_clients.values()),
@@ -337,11 +345,9 @@ async def delete_project(project_id: str, force: bool = Query(default=False)) ->
 
 @app.get("/api/rooms")
 async def list_rooms() -> list[dict]:
-    rooms = store.list_rooms()
+    rooms = get_all_rooms_cached()
     result = []
-    for r in rooms:
-        _rooms_cache.setdefault(r.id, r)
-        cached = _rooms_cache[r.id]
+    for cached in rooms:
         last_msg = cached.messages[-1].model_dump() if cached.messages else None
         result.append(
             {
@@ -545,6 +551,76 @@ def _sanitize_filename(raw_name: str) -> str:
     return cleaned[:120]
 
 
+def _persist_attachment_bytes(
+    room_id: str,
+    raw_name: str,
+    mime_type: str,
+    raw_bytes: bytes,
+) -> dict:
+    if len(raw_bytes) > MAX_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 15 MB limit.")
+
+    safe_room = _safe_room_dir_name(room_id)
+    original_name = Path(raw_name).name.strip() or "file"
+    safe_name = _sanitize_filename(original_name)
+    att_id = uuid4().hex[:12]
+    stored_name = f"{att_id}_{safe_name}"
+
+    room_upload_dir = (UPLOADS_DIR / safe_room).resolve()
+    room_upload_dir.mkdir(parents=True, exist_ok=True)
+    dest_path = (room_upload_dir / stored_name).resolve()
+    if room_upload_dir not in dest_path.parents:
+        raise HTTPException(status_code=400, detail="Invalid attachment filename.")
+
+    tmp_path = dest_path.with_name(f".{dest_path.name}.{uuid4().hex[:6]}.tmp")
+    try:
+        tmp_path.write_bytes(raw_bytes)
+        os.replace(tmp_path, dest_path)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+    guessed_mime, _ = mimetypes.guess_type(original_name)
+    resolved_mime = (mime_type or "").strip() or guessed_mime or "application/octet-stream"
+    ext = Path(original_name).suffix.lower()
+    is_image = resolved_mime.startswith("image/") or ext in _IMAGE_EXTS
+
+    attachment = Attachment(
+        id=att_id,
+        name=original_name,
+        stored_name=stored_name,
+        mime_type=resolved_mime,
+        size=len(raw_bytes),
+        is_image=is_image,
+        url=f"/api/rooms/{safe_room}/attachments/{stored_name}",
+        local_path=str(dest_path),
+    )
+    return attachment.model_dump()
+
+
+@app.post("/api/rooms/{room_id}/attachments/raw")
+async def upload_attachment_raw(
+    room_id: str,
+    request: Request,
+    name: str = Query(min_length=1, max_length=255),
+) -> dict:
+    """Fast zero-base64 binary attachment upload endpoint."""
+    room = get_cached_room(room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit() and int(content_length) > MAX_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds 15 MB limit.")
+
+    raw_bytes = await request.body()
+    mime_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip()
+    return _persist_attachment_bytes(room_id, name, mime_type, raw_bytes)
+
+
 @app.post("/api/rooms/{room_id}/attachments")
 async def upload_attachment(room_id: str, req: UploadAttachmentRequest) -> dict:
     room = get_cached_room(room_id)
@@ -560,41 +636,7 @@ async def upload_attachment(room_id: str, req: UploadAttachmentRequest) -> dict:
     except (binascii.Error, ValueError) as exc:
         raise HTTPException(status_code=422, detail="Invalid base64 file content.") from exc
 
-    if len(raw_bytes) > MAX_ATTACHMENT_BYTES:
-        raise HTTPException(status_code=413, detail="File exceeds 15 MB limit.")
-
-    safe_room = _safe_room_dir_name(room_id)
-    original_name = Path(req.name).name.strip() or "file"
-    safe_name = _sanitize_filename(original_name)
-    att_id = uuid4().hex[:12]
-    stored_name = f"{att_id}_{safe_name}"
-
-    room_upload_dir = (UPLOADS_DIR / safe_room).resolve()
-    room_upload_dir.mkdir(parents=True, exist_ok=True)
-    dest_path = (room_upload_dir / stored_name).resolve()
-    if room_upload_dir not in dest_path.parents:
-        raise HTTPException(status_code=400, detail="Invalid attachment filename.")
-
-    tmp_path = dest_path.with_suffix(dest_path.suffix + ".tmp")
-    tmp_path.write_bytes(raw_bytes)
-    os.replace(tmp_path, dest_path)
-
-    guessed_mime, _ = mimetypes.guess_type(original_name)
-    mime_type = (req.mime_type or "").strip() or guessed_mime or "application/octet-stream"
-    ext = Path(original_name).suffix.lower()
-    is_image = mime_type.startswith("image/") or ext in _IMAGE_EXTS
-
-    attachment = Attachment(
-        id=att_id,
-        name=original_name,
-        stored_name=stored_name,
-        mime_type=mime_type,
-        size=len(raw_bytes),
-        is_image=is_image,
-        url=f"/api/rooms/{safe_room}/attachments/{stored_name}",
-        local_path=str(dest_path),
-    )
-    return attachment.model_dump()
+    return _persist_attachment_bytes(room_id, req.name, req.mime_type, raw_bytes)
 
 
 @app.get("/api/rooms/{room_id}/attachments/{stored_name}")
@@ -748,10 +790,15 @@ async def websocket_room(websocket: WebSocket, room_id: str) -> None:
                     room.messages.append(user_msg)
                     save_and_cache(room)
 
-                await broadcast_room(
-                    room_id,
-                    {"type": "message_added", "room_id": room_id, "message": user_msg.model_dump()},
-                )
+                client_id = payload.get("client_id")
+                event_payload: dict = {
+                    "type": "message_added",
+                    "room_id": room_id,
+                    "message": user_msg.model_dump(),
+                }
+                if isinstance(client_id, str) and client_id:
+                    event_payload["client_id"] = client_id
+                await broadcast_room(room_id, event_payload)
 
                 targets = resolve_user_targets(text, reply_to_sender=reply_to_sender)
                 orchestrator.start_background_run(
