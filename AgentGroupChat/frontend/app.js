@@ -47,6 +47,8 @@ const el = {
   modeBadge: document.getElementById("modeBadge"),
   messagesContainer: document.getElementById("messagesContainer"),
   emptyState: document.getElementById("emptyState"),
+  noSessionState: document.getElementById("noSessionState"),
+  composerWrap: document.getElementById("composerWrap"),
   messageInput: document.getElementById("messageInput"),
   sendBtn: document.getElementById("sendBtn"),
   discussBtn: document.getElementById("discussBtn"),
@@ -186,13 +188,43 @@ async function loadRooms(selectRoomId = null) {
   renderSessionProjectOptions();
   renderProjectList();
   renderHistoryList();
-  if (!state.rooms.length) return;
-  const targetId = selectRoomId || state.currentRoomId || state.rooms[0].id;
-  const exists = state.rooms.some((r) => r.id === targetId);
-  const chosenId = exists ? targetId : state.rooms[0].id;
-  if (chosenId !== state.currentRoomId || !state.ws) {
-    connectRoom(chosenId);
+
+  const targetId = selectRoomId || state.currentRoomId;
+  const targetRoom = state.rooms.find((r) => r.id === targetId);
+  if (!targetRoom) {
+    showNoSessionSelected();
+    return;
   }
+  if (targetRoom.id !== state.currentRoomId || !state.ws) {
+    connectRoom(targetRoom.id);
+  }
+}
+
+function showNoSessionSelected() {
+  if (state.ws) {
+    state.ws.close();
+    state.ws = null;
+  }
+  state.room = null;
+  state.currentRoomId = null;
+  state.isRunning = false;
+  state.typing = [];
+  clearReplyTarget();
+  hideMentionPopup();
+  el.roomAvatar.textContent = "4W";
+  el.roomTitle.textContent = "New chat";
+  el.roomProjectContext.textContent = "";
+  el.typingSubtitle.textContent = "Select a conversation or start a new session";
+  el.typingSubtitle.classList.remove("typing-active");
+  el.modeBadge.classList.add("hidden");
+  el.discussBtn.classList.add("hidden");
+  el.stopBtn.classList.add("hidden");
+  el.composerWrap.classList.add("hidden");
+  el.messagesContainer.innerHTML = "";
+  el.messagesContainer.appendChild(el.noSessionState);
+  el.noSessionState.classList.remove("hidden");
+  renderHistoryList();
+  updateRunControls();
 }
 
 function renderProjectList() {
@@ -376,7 +408,10 @@ function connectRoom(roomId) {
   }
   state.currentRoomId = roomId;
   clearReplyTarget();
+  el.noSessionState.classList.add("hidden");
+  el.composerWrap.classList.remove("hidden");
   renderHistoryList();
+  updateRunControls();
 
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(roomId)}`);
@@ -443,6 +478,8 @@ function renderRoomHeader() {
   const s = state.room.settings;
   const projectName = state.room.project_name || "Unassigned project";
   el.roomProjectContext.textContent = `Project: ${projectName} · ${s.workspace_path}`;
+  el.modeBadge.classList.remove("hidden");
+  el.discussBtn.classList.remove("hidden");
   el.modeBadge.textContent = `${s.read_only ? "Read Only" : "Read & Write"} · ${
     s.restrict_to_workspace ? "Scoped" : "Any Folder"
   } · ${s.execution_mode === "parallel" ? "Parallel" : "Sequential"} · Hops ${s.max_followup_rounds}`;
@@ -516,11 +553,15 @@ async function setPermissionMode(readOnly) {
 }
 
 function updateRunControls() {
-  el.sendBtn.disabled = state.isRunning;
-  el.discussBtn.disabled = state.isRunning;
+  const noRoom = !state.currentRoomId;
+  el.sendBtn.disabled = state.isRunning || noRoom;
+  el.discussBtn.disabled = state.isRunning || noRoom;
   el.stopBtn.classList.toggle("hidden", !state.isRunning);
-  el.readOnlyModeBtn.disabled = state.isRunning;
-  el.readWriteModeBtn.disabled = state.isRunning;
+  el.readOnlyModeBtn.disabled = state.isRunning || noRoom;
+  el.readWriteModeBtn.disabled = state.isRunning || noRoom;
+  el.saveSettingsBtn.disabled = noRoom;
+  el.resetSessionsBtn.disabled = noRoom;
+  el.clearChatBtn.disabled = noRoom;
 }
 
 function renderAllMessages() {

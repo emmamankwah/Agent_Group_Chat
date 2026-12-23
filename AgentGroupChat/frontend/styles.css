@@ -1109,6 +1109,30 @@ textarea {
   font-size: 12px;
 }
 
+.no-session-card {
+  padding: 32px 26px;
+}
+
+.landing-logo {
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--accent), #0ea5e9);
+  color: #03221e;
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 28px rgba(45, 212, 191, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.no-session-card h3 {
+  font-size: 19px;
+}
+
 .msg-row {
   display: flex;
   align-items: flex-end;

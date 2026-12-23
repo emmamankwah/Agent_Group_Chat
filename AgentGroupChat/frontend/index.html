@@ -117,27 +117,35 @@
               <path d="M4 7h16M4 12h16M4 17h16"></path>
             </svg>
           </button>
-          <div class="group-avatar" id="roomAvatar">FG</div>
+          <div class="group-avatar" id="roomAvatar">4W</div>
           <div>
-            <div class="chat-title" id="roomTitle">Loading...</div>
+            <div class="chat-title" id="roomTitle">New chat</div>
             <div class="chat-subtitle project-context-line" id="roomProjectContext"></div>
-            <div class="chat-subtitle" id="typingSubtitle">You, Antigravity, Codex, OpenCode</div>
+            <div class="chat-subtitle" id="typingSubtitle">Select a conversation or start a new session</div>
           </div>
         </div>
         <div class="chat-header-actions">
-          <span id="modeBadge" class="status-badge">Read &amp; Write · Parallel</span>
+          <span id="modeBadge" class="status-badge hidden">Read &amp; Write · Parallel</span>
           <button id="historyToggle" class="header-icon-btn" title="Toggle chat history" aria-label="Toggle chat history" aria-expanded="true">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
             </svg>
           </button>
-          <button id="discussBtn" class="btn btn-secondary" title="Let the 3 AIs reply one more round">Discuss (+1)</button>
+          <button id="discussBtn" class="btn btn-secondary hidden" title="Let the 3 AIs reply one more round">Discuss (+1)</button>
           <button id="stopBtn" class="btn btn-danger hidden">Stop</button>
         </div>
       </header>
 
       <div id="messagesContainer" class="messages-container">
-        <div class="empty-state" id="emptyState">
+        <div class="empty-state" id="noSessionState">
+          <div class="empty-card no-session-card">
+            <div class="landing-logo">4W</div>
+            <h3>Start or open a conversation</h3>
+            <p>Select a session from <strong>Chat History</strong> on the right, or create a new session with <strong>+</strong> in the sidebar.</p>
+            <p class="hint">Agents available: <code>@agy</code>, <code>@codex</code>, <code>@opencode</code></p>
+          </div>
+        </div>
+        <div class="empty-state hidden" id="emptyState">
           <div class="empty-card">
             <h3>Welcome to your 4-way AI WhatsApp Group</h3>
             <p>Send any message to chat with <strong>Antigravity</strong>, <strong>Codex</strong>, and <strong>OpenCode</strong> together.</p>
@@ -157,7 +165,7 @@
       </div>
 
       <!-- Composer -->
-      <footer class="composer-wrap">
+      <footer id="composerWrap" class="composer-wrap hidden">
         <div id="mentionPopup" class="mention-popup hidden"></div>
         <div class="composer">
           <textarea
