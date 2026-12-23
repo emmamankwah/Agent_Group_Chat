@@ -60,7 +60,9 @@ const el = {
   followupsSelect: document.getElementById("followupsSelect"),
   globalAccessCheckbox: document.getElementById("globalAccessCheckbox"),
   globalAccessStatus: document.getElementById("globalAccessStatus"),
-  readOnlyCheckbox: document.getElementById("readOnlyCheckbox"),
+  readOnlyModeBtn: document.getElementById("readOnlyModeBtn"),
+  readWriteModeBtn: document.getElementById("readWriteModeBtn"),
+  permissionHint: document.getElementById("permissionHint"),
   restrictWorkspaceCheckbox: document.getElementById("restrictWorkspaceCheckbox"),
   saveSettingsBtn: document.getElementById("saveSettingsBtn"),
   resetSessionsBtn: document.getElementById("resetSessionsBtn"),
@@ -441,7 +443,7 @@ function renderRoomHeader() {
   const s = state.room.settings;
   const projectName = state.room.project_name || "Unassigned project";
   el.roomProjectContext.textContent = `Project: ${projectName} · ${s.workspace_path}`;
-  el.modeBadge.textContent = `${s.read_only ? "Read-Only" : "Edit Mode"} · ${
+  el.modeBadge.textContent = `${s.read_only ? "Read Only" : "Read & Write"} · ${
     s.restrict_to_workspace ? "Scoped" : "Any Folder"
   } · ${s.execution_mode === "parallel" ? "Parallel" : "Sequential"} · Hops ${s.max_followup_rounds}`;
   renderTypingSubtitle();
@@ -468,6 +470,16 @@ function renderGlobalAccess() {
     : "Scoped / read-only default across rooms.";
 }
 
+function renderPermissionMode(readOnly) {
+  el.readOnlyModeBtn.classList.toggle("active", readOnly);
+  el.readWriteModeBtn.classList.toggle("active", !readOnly);
+  el.readOnlyModeBtn.setAttribute("aria-pressed", String(readOnly));
+  el.readWriteModeBtn.setAttribute("aria-pressed", String(!readOnly));
+  el.permissionHint.textContent = readOnly
+    ? "Read Only: agents can inspect files but cannot change them."
+    : "Read & Write: agents can read, edit, and create files.";
+}
+
 function renderSettings() {
   if (!state.room) return;
   const s = state.room.settings;
@@ -476,14 +488,39 @@ function renderSettings() {
   el.extraPathsInput.value = (s.extra_workspace_paths || []).join("\n");
   el.execModeSelect.value = s.execution_mode;
   el.followupsSelect.value = String(s.max_followup_rounds);
-  el.readOnlyCheckbox.checked = Boolean(s.read_only);
+  renderPermissionMode(Boolean(s.read_only));
   el.restrictWorkspaceCheckbox.checked = Boolean(s.restrict_to_workspace);
+}
+
+async function setPermissionMode(readOnly) {
+  if (!state.currentRoomId || !state.room || state.isRunning) return;
+  if (Boolean(state.room.settings.read_only) === readOnly) return;
+  const roomId = state.currentRoomId;
+  el.readOnlyModeBtn.disabled = true;
+  el.readWriteModeBtn.disabled = true;
+  try {
+    await api(`/api/rooms/${encodeURIComponent(roomId)}/settings`, {
+      method: "PATCH",
+      body: JSON.stringify({ read_only: readOnly }),
+    });
+    if (state.room && state.room.id === roomId) {
+      state.room.settings.read_only = readOnly;
+      renderRoomHeader();
+      renderSettings();
+    }
+  } catch (err) {
+    alert(err.message || "Could not update agent file permissions.");
+  } finally {
+    updateRunControls();
+  }
 }
 
 function updateRunControls() {
   el.sendBtn.disabled = state.isRunning;
   el.discussBtn.disabled = state.isRunning;
   el.stopBtn.classList.toggle("hidden", !state.isRunning);
+  el.readOnlyModeBtn.disabled = state.isRunning;
+  el.readWriteModeBtn.disabled = state.isRunning;
 }
 
 function renderAllMessages() {
@@ -761,7 +798,6 @@ el.saveSettingsBtn.addEventListener("click", async () => {
         extra_workspace_paths: extraPaths,
         execution_mode: el.execModeSelect.value,
         max_followup_rounds: Number(el.followupsSelect.value),
-        read_only: el.readOnlyCheckbox.checked,
         restrict_to_workspace: el.restrictWorkspaceCheckbox.checked,
       }),
     });
@@ -772,6 +808,9 @@ el.saveSettingsBtn.addEventListener("click", async () => {
     alert(err.message || "Could not save room settings.");
   }
 });
+
+el.readOnlyModeBtn.addEventListener("click", () => setPermissionMode(true));
+el.readWriteModeBtn.addEventListener("click", () => setPermissionMode(false));
 
 el.resetSessionsBtn.addEventListener("click", async () => {
   if (!state.currentRoomId) return;
