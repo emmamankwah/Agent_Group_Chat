@@ -26,11 +26,17 @@ const state = {
   mentionMatches: [],
   mentionIndex: 0,
   mentionQueryStart: -1,
+  historyQuery: "",
+  collapsedFolders: new Set(),
 };
 
 const el = {
   projectList: document.getElementById("projectList"),
-  roomList: document.getElementById("roomList"),
+  historyList: document.getElementById("historyList"),
+  historySearch: document.getElementById("historySearch"),
+  historyToggle: document.getElementById("historyToggle"),
+  historyCloseBtn: document.getElementById("historyCloseBtn"),
+  historyOverlay: document.getElementById("historyOverlay"),
   roomAvatar: document.getElementById("roomAvatar"),
   roomTitle: document.getElementById("roomTitle"),
   roomProjectContext: document.getElementById("roomProjectContext"),
@@ -177,7 +183,7 @@ async function loadRooms(selectRoomId = null) {
   }
   renderSessionProjectOptions();
   renderProjectList();
-  renderRoomList();
+  renderHistoryList();
   if (!state.rooms.length) return;
   const targetId = selectRoomId || state.currentRoomId || state.rooms[0].id;
   const exists = state.rooms.some((r) => r.id === targetId);
@@ -232,27 +238,132 @@ function renderSessionProjectOptions() {
   el.createRoomConfirmBtn.disabled = state.projects.length === 0;
 }
 
-function renderRoomList() {
-  el.roomList.innerHTML = "";
-  for (const r of state.rooms) {
-    const item = document.createElement("div");
-    item.className = `room-item ${r.id === state.currentRoomId ? "active" : ""}`;
-    const preview = r.last_message
-      ? `${PARTICIPANTS[r.last_message.sender]?.name || r.last_message.sender}: ${r.last_message.text}`
-      : "No messages yet";
-    item.innerHTML = `
-      <div class="group-avatar">${escapeHtml(initials(r.name))}</div>
-      <div class="room-item-meta">
-        <div class="room-item-name">${escapeHtml(r.name)}</div>
-        <div class="room-project-name">${escapeHtml(r.project_name || "Unassigned project")}</div>
-        <div class="room-item-preview">${escapeHtml(preview)}</div>
-      </div>
-    `;
-    item.addEventListener("click", () => {
-      connectRoom(r.id);
-      closeMobileSidebar();
+function renderHistoryList() {
+  el.historyList.innerHTML = "";
+  const query = state.historyQuery.trim().toLowerCase();
+
+  const roomsByProject = new Map();
+  for (const room of state.rooms) {
+    const key = room.project_id || "__unassigned__";
+    if (!roomsByProject.has(key)) roomsByProject.set(key, []);
+    roomsByProject.get(key).push(room);
+  }
+
+  const folders = [];
+  const seen = new Set();
+  for (const project of state.projects) {
+    seen.add(project.id);
+    folders.push({
+      id: project.id,
+      name: project.name,
+      path: project.workspace_path,
+      rooms: roomsByProject.get(project.id) || [],
     });
-    el.roomList.appendChild(item);
+  }
+  for (const [key, rooms] of roomsByProject.entries()) {
+    if (seen.has(key)) continue;
+    folders.push({
+      id: key,
+      name: rooms[0]?.project_name || "Unassigned",
+      path: "",
+      rooms,
+    });
+  }
+
+  const visibleFolders = folders
+    .map((folder) => ({
+      ...folder,
+      rooms: folder.rooms.filter((room) => {
+        if (!query) return true;
+        const haystack = [
+          room.name,
+          folder.name,
+          room.last_message?.text || "",
+          PARTICIPANTS[room.last_message?.sender]?.name || room.last_message?.sender || "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(query);
+      }),
+    }))
+    .filter((folder) => !query || folder.rooms.length > 0);
+
+  if (!visibleFolders.length) {
+    const empty = document.createElement("div");
+    empty.className = "history-empty";
+    empty.innerHTML = query
+      ? `<strong>No matches</strong><span>Try a different search term.</span>`
+      : `<strong>No conversations yet</strong><span>Create a session to get started.</span>`;
+    el.historyList.appendChild(empty);
+    return;
+  }
+
+  for (const folder of visibleFolders) {
+    const collapsed = state.collapsedFolders.has(folder.id);
+    const group = document.createElement("div");
+    group.className = `history-group ${collapsed ? "collapsed" : ""}`;
+
+    const folderBtn = document.createElement("button");
+    folderBtn.type = "button";
+    folderBtn.className = "history-folder";
+    folderBtn.title = folder.path ? `${folder.name} — ${folder.path}` : folder.name;
+    folderBtn.innerHTML = `
+      <svg class="folder-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+      </svg>
+      <span class="history-folder-name">${escapeHtml(folder.name)}</span>
+      <span class="history-folder-count">${folder.rooms.length}</span>
+      <svg class="folder-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 9l6 6 6-6"></path>
+      </svg>
+    `;
+    folderBtn.addEventListener("click", () => {
+      if (state.collapsedFolders.has(folder.id)) {
+        state.collapsedFolders.delete(folder.id);
+      } else {
+        state.collapsedFolders.add(folder.id);
+      }
+      renderHistoryList();
+    });
+    group.appendChild(folderBtn);
+
+    const items = document.createElement("div");
+    items.className = "history-items";
+    if (!folder.rooms.length) {
+      const emptyFolder = document.createElement("div");
+      emptyFolder.className = "history-folder-empty";
+      emptyFolder.textContent = "No conversations yet";
+      items.appendChild(emptyFolder);
+    }
+    for (const room of folder.rooms) {
+      const thread = document.createElement("button");
+      thread.type = "button";
+      thread.className = `history-thread ${room.id === state.currentRoomId ? "active" : ""}`;
+      const last = room.last_message;
+      const preview = last
+        ? `${PARTICIPANTS[last.sender]?.name || last.sender}: ${last.text}`
+        : "No messages yet";
+      const time = last?.timestamp ? formatTime(last.timestamp) : "";
+      thread.innerHTML = `
+        <span class="thread-avatar">${escapeHtml(initials(room.name))}</span>
+        <span class="thread-main">
+          <span class="thread-row">
+            <span class="thread-name">${escapeHtml(room.name)}</span>
+            ${room.is_running ? '<span class="thread-running" title="Agents are replying"></span>' : ""}
+            ${time ? `<span class="thread-time">${escapeHtml(time)}</span>` : ""}
+          </span>
+          <span class="thread-preview">${escapeHtml(preview)}</span>
+        </span>
+      `;
+      thread.addEventListener("click", () => {
+        connectRoom(room.id);
+        closeMobileSidebar();
+        closeMobileHistory();
+      });
+      items.appendChild(thread);
+    }
+    group.appendChild(items);
+    el.historyList.appendChild(group);
   }
 }
 
@@ -263,7 +374,7 @@ function connectRoom(roomId) {
   }
   state.currentRoomId = roomId;
   clearReplyTarget();
-  renderRoomList();
+  renderHistoryList();
 
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(roomId)}`);
@@ -279,6 +390,7 @@ function connectRoom(roomId) {
       renderRoomHeader();
       renderSettings();
       renderProjectList();
+      renderHistoryList();
       renderSessionProjectOptions();
       renderAllMessages();
       updateRunControls();
@@ -319,7 +431,7 @@ function connectRoom(roomId) {
 async function loadRoomsQuietly() {
   state.rooms = await api("/api/rooms");
   renderProjectList();
-  renderRoomList();
+  renderHistoryList();
 }
 
 function renderRoomHeader() {
@@ -728,22 +840,72 @@ el.createProjectBtn.addEventListener("click", async () => {
     state.selectedProjectId = created.id;
     renderProjectList();
     renderSessionProjectOptions();
+    renderHistoryList();
     el.newProjectModal.classList.add("hidden");
   } catch (err) {
     alert(err.message || "Could not add project. Check the folder path.");
   }
 });
 
+const mobileQuery = window.matchMedia("(max-width: 900px)");
+
 function closeMobileSidebar() {
   document.body.classList.remove("sidebar-open");
 }
 
+function closeMobileHistory() {
+  document.body.classList.remove("history-open");
+}
+
+function syncHistoryToggle() {
+  const expanded = mobileQuery.matches
+    ? document.body.classList.contains("history-open")
+    : !document.body.classList.contains("history-collapsed");
+  el.historyToggle.setAttribute("aria-expanded", String(expanded));
+}
+
 el.sidebarToggle.addEventListener("click", () => {
+  closeMobileHistory();
   document.body.classList.toggle("sidebar-open");
 });
-el.sidebarOverlay.addEventListener("click", closeMobileSidebar);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeMobileSidebar();
+
+el.historyToggle.addEventListener("click", () => {
+  if (mobileQuery.matches) {
+    closeMobileSidebar();
+    document.body.classList.toggle("history-open");
+  } else {
+    document.body.classList.toggle("history-collapsed");
+  }
+  syncHistoryToggle();
 });
+
+el.historyCloseBtn.addEventListener("click", () => {
+  if (mobileQuery.matches) {
+    closeMobileHistory();
+  } else {
+    document.body.classList.add("history-collapsed");
+  }
+  syncHistoryToggle();
+});
+
+el.historySearch.addEventListener("input", () => {
+  state.historyQuery = el.historySearch.value;
+  renderHistoryList();
+});
+
+el.sidebarOverlay.addEventListener("click", closeMobileSidebar);
+el.historyOverlay.addEventListener("click", closeMobileHistory);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    closeMobileSidebar();
+    closeMobileHistory();
+  }
+});
+mobileQuery.addEventListener?.("change", () => {
+  closeMobileSidebar();
+  closeMobileHistory();
+  syncHistoryToggle();
+});
+syncHistoryToggle();
 
 loadRooms();
