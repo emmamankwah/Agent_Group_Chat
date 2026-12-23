@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import mimetypes
@@ -17,7 +18,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .adapters.base import inspect_executable
@@ -140,9 +141,45 @@ async def broadcast_room(room_id: str, payload: dict) -> None:
         _ws_clients[room_id].discard(ws)
 
 
+_asset_hash_cache: dict[str, tuple[int, int, str]] = {}
+
+
+def _frontend_asset_version(filename: str) -> str:
+    """Return a short content hash for a frontend asset, cached by mtime_ns + size."""
+    path = FRONTEND_DIR / filename
+    try:
+        st = path.stat()
+    except OSError:
+        return "0"
+    cached = _asset_hash_cache.get(filename)
+    if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        return cached[2]
+    digest = hashlib.sha1(path.read_bytes()).hexdigest()[:8]
+    _asset_hash_cache[filename] = (st.st_mtime_ns, st.st_size, digest)
+    return digest
+
+
+@app.middleware("http")
+async def disable_frontend_cache(request: Request, call_next):
+    """Ensure Edge and other browsers never serve stale/mismatched local UI bundles."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
 @app.get("/")
-async def serve_index() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "index.html")
+async def serve_index() -> HTMLResponse:
+    html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+    css_v = _frontend_asset_version("styles.css")
+    js_v = _frontend_asset_version("app.js")
+    html = html.replace('href="/static/styles.css"', f'href="/static/styles.css?v={css_v}"')
+    html = html.replace('src="/static/app.js"', f'src="/static/app.js?v={js_v}"')
+    return HTMLResponse(
+        content=html,
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+    )
 
 
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")

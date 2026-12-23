@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --wa-app-bg: #0c1317;
   --wa-rail: #202c33;
   --wa-sidebar: #111b21;
@@ -78,6 +79,16 @@ textarea {
   font-family: inherit;
 }
 
+select option {
+  background: #233138;
+  color: var(--wa-text);
+}
+
+input::-ms-clear,
+input::-ms-reveal {
+  display: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--wa-green);
   outline-offset: 2px;
@@ -90,22 +101,52 @@ textarea {
 /* ============ WhatsApp Web App Grid ============ */
 .wa-app {
   display: grid;
-  grid-template-columns: 60px 360px minmax(0, 1fr) 340px;
+  grid-template-columns: 60px clamp(280px, 25vw, 350px) minmax(0, 1fr) 336px;
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
   transition: grid-template-columns 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@media (min-width: 961px) {
+@media (min-width: 1261px) {
   body.right-collapsed .wa-app {
-    grid-template-columns: 60px 360px minmax(0, 1fr) 0;
+    grid-template-columns: 60px clamp(280px, 25vw, 350px) minmax(0, 1fr) 0;
   }
 
   body.right-collapsed .wa-right-drawer {
     opacity: 0;
     pointer-events: none;
     border-left-color: transparent;
+  }
+}
+
+@media (max-width: 1260px) and (min-width: 961px) {
+  .wa-app {
+    grid-template-columns: 60px clamp(260px, 29vw, 316px) minmax(0, 1fr);
+  }
+
+  .wa-right-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(350px, 88vw);
+    z-index: 40;
+    transform: translateX(102%);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: var(--shadow-lg);
+  }
+
+  body.right-open .wa-right-drawer {
+    transform: translateX(0);
+  }
+
+  body.right-open .right-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(11, 20, 26, 0.58);
   }
 }
 
@@ -245,7 +286,7 @@ textarea {
   gap: 4px;
 }
 
-.mobile-settings-btn {
+.wa-icon-btn.mobile-settings-btn {
   display: none;
 }
 
@@ -1352,8 +1393,6 @@ textarea {
   max-width: 72%;
   position: relative;
   animation: bubble-in 0.14s ease both;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 74px;
 }
 
 .msg-row.is-continuation {
@@ -1847,7 +1886,7 @@ textarea {
 .wa-composer-wrap {
   position: relative;
   background: var(--wa-header);
-  padding: 9px 14px;
+  padding: 9px 14px max(9px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--wa-border);
   flex-shrink: 0;
 }
@@ -2985,28 +3024,34 @@ textarea {
     display: none;
   }
 
-  .mobile-settings-btn,
+  .wa-icon-btn.mobile-settings-btn,
   .mobile-only-btn {
     display: inline-flex;
   }
 
+  /* WhatsApp mobile flow: show Session Folders full-screen on launch until a folder is clicked */
   .wa-sidebar {
     position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
+    inset: 0;
+    width: 100%;
+    z-index: 30;
+    transform: translateX(0);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  body.mobile-in-chat .wa-sidebar {
     width: min(360px, 90vw);
+    right: auto;
     z-index: 40;
     transform: translateX(-102%);
-    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: var(--shadow-lg);
   }
 
-  body.sidebar-open .wa-sidebar {
+  body.mobile-in-chat.sidebar-open .wa-sidebar {
     transform: translateX(0);
   }
 
-  body.sidebar-open .sidebar-overlay {
+  body.mobile-in-chat.sidebar-open .sidebar-overlay {
     display: block;
     position: fixed;
     inset: 0;

@@ -173,6 +173,7 @@ const el = {
 };
 
 const mobileQuery = window.matchMedia("(max-width: 960px)");
+const overlayRightQuery = window.matchMedia("(max-width: 1260px)");
 
 function escapeHtml(str) {
   return String(str)
@@ -616,14 +617,14 @@ function closeActiveSocket() {
 }
 
 function isRightDrawerVisible() {
-  return mobileQuery.matches
+  return overlayRightQuery.matches
     ? document.body.classList.contains("right-open")
     : !document.body.classList.contains("right-collapsed");
 }
 
 function setRightDrawerVisible(visible, tab = null) {
   if (tab) setRightTab(tab);
-  if (mobileQuery.matches) {
+  if (overlayRightQuery.matches) {
     document.body.classList.toggle("right-open", visible);
     if (visible) closeMobileSidebar();
   } else {
@@ -847,6 +848,7 @@ function clearSessionControls() {
 function showNoSessionSelected() {
   state.activeFolderId = null;
   clearSessionControls();
+  document.body.classList.remove("mobile-in-chat");
   el.activeChatShell.classList.add("hidden");
   el.noSessionState.classList.remove("hidden");
   setRightDrawerVisible(false);
@@ -857,6 +859,7 @@ function showNoSessionSelected() {
 
 function showEmptyFolderSelected(project) {
   clearSessionControls();
+  if (mobileQuery.matches) document.body.classList.add("mobile-in-chat");
   el.noSessionState.classList.add("hidden");
   el.activeChatShell.classList.remove("hidden");
   el.roomAvatar.textContent = initials(project.name);
@@ -887,11 +890,14 @@ function openProjectFolder(projectId) {
   renderProjectList();
 
   const folderRooms = getRoomsForProject(project.id);
-  if (!mobileQuery.matches) {
-    setRightDrawerVisible(true, "chats");
-  } else {
+  if (mobileQuery.matches) {
+    document.body.classList.add("mobile-in-chat");
     closeMobileSidebar();
     closeMobileRight();
+  } else if (!overlayRightQuery.matches) {
+    setRightDrawerVisible(true, "chats");
+  } else {
+    setRightDrawerVisible(false);
   }
 
   if (folderRooms.length) {
@@ -1245,6 +1251,7 @@ function connectRoom(roomId) {
   setAttachMenuOpen(false);
   el.noSessionState.classList.add("hidden");
   el.activeChatShell.classList.remove("hidden");
+  if (mobileQuery.matches) document.body.classList.add("mobile-in-chat");
   el.emptyFolderState.classList.add("hidden");
   el.composerWrap.classList.remove("hidden");
   el.infoNoRoomNotice.classList.add("hidden");
@@ -1595,6 +1602,18 @@ function updateScrollBottomBtn() {
   el.scrollBottomBtn.classList.toggle("hidden", isNearBottom());
 }
 
+function scrollMessagesToBottom() {
+  const scroll = () => {
+    el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
+    updateScrollBottomBtn();
+  };
+  scroll();
+  requestAnimationFrame(() => {
+    scroll();
+    requestAnimationFrame(scroll);
+  });
+}
+
 function renderAllMessages() {
   clearStreamingAndOptimistic();
   el.messagesContainer.innerHTML = "";
@@ -1610,8 +1629,7 @@ function renderAllMessages() {
     appendMessageBubble(msg, false);
   }
   renderInChatTypingIndicator();
-  el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
-  updateScrollBottomBtn();
+  scrollMessagesToBottom();
 }
 
 function appendMessageBubble(msg, scrollToBottom, options = {}) {
@@ -1782,6 +1800,15 @@ function appendMessageBubble(msg, scrollToBottom, options = {}) {
     btn.addEventListener("click", () =>
       openImageLightbox(btn.dataset.lightboxUrl, btn.dataset.lightboxName)
     );
+    const img = btn.querySelector("img");
+    if (img) {
+      img.addEventListener("load", () => {
+        if (isNearBottom()) {
+          el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
+          updateScrollBottomBtn();
+        }
+      });
+    }
   });
 
   const quoteEl = row.querySelector(".quote-box");
@@ -2452,7 +2479,7 @@ el.newRoomForm.addEventListener("submit", async (e) => {
     state.selectedProjectId = created.project_id;
     state.historyScope = "folder";
     await loadRooms(created.id);
-    if (!mobileQuery.matches) setRightDrawerVisible(true, "chats");
+    if (!overlayRightQuery.matches) setRightDrawerVisible(true, "chats");
     closeMobileSidebar();
     showToast(`Created "${created.name}"`, "success", 2200);
   } catch (err) {
@@ -2562,6 +2589,11 @@ function closeMobileRight() {
 
 el.sidebarToggle.addEventListener("click", () => {
   closeMobileRight();
+  if (mobileQuery.matches && document.body.classList.contains("mobile-in-chat")) {
+    document.body.classList.remove("mobile-in-chat");
+    closeMobileSidebar();
+    return;
+  }
   document.body.classList.toggle("sidebar-open");
 });
 
@@ -2578,11 +2610,19 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-mobileQuery.addEventListener?.("change", () => {
+const handleViewportChange = () => {
   closeMobileSidebar();
   closeMobileRight();
+  if (!mobileQuery.matches) {
+    document.body.classList.remove("mobile-in-chat");
+  } else if (state.activeFolderId || state.currentRoomId) {
+    document.body.classList.add("mobile-in-chat");
+  }
   syncRightToggleState();
-});
+};
+
+mobileQuery.addEventListener?.("change", handleViewportChange);
+overlayRightQuery.addEventListener?.("change", handleViewportChange);
 
 syncRightToggleState();
 loadRooms();

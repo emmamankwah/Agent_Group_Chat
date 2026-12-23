@@ -181,3 +181,11 @@ def test_raw_binary_attachment_upload_and_store_caching(tmp_path: Path, monkeypa
         assert rooms_list[0]["id"] == room["id"]
 
     asyncio.run(_run())
+
+
+def test_serve_index_injects_asset_versions_and_nocache_headers() -> None:
+    resp = asyncio.run(server_main.serve_index())
+    body = resp.body.decode("utf-8")
+    assert "no-store" in resp.headers.get("cache-control", "")
+    assert "/static/styles.css?v=" in body
+    assert "/static/app.js?v=" in body

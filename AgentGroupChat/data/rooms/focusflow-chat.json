@@ -27,7 +27,7 @@
     {
       "id": "930045b2a19a",
       "sender": "codex",
-      "text": "Sure, letâ€™s talk about the HackerRank project. What part should we start with?",
+      "text": "Sure, let’s talk about the HackerRank project. What part should we start with?",
       "timestamp": "2026-12-13T09:27:26.576225+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -37,7 +37,7 @@
     {
       "id": "d1478f300361",
       "sender": "opencode",
-      "text": "I don't see anything HackerRank-related in the FocusFlow workspace â€” no files or references. What's the HackerRank project you mean? Is it separate from FocusFlow, or something we're building/testing here?",
+      "text": "I don't see anything HackerRank-related in the FocusFlow workspace — no files or references. What's the HackerRank project you mean? Is it separate from FocusFlow, or something we're building/testing here?",
       "timestamp": "2026-12-13T09:28:10.094255+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -47,7 +47,7 @@
     {
       "id": "529116720520",
       "sender": "user",
-      "text": "is everyone here?\nif u are here respond with a highfive âœ‹",
+      "text": "is everyone here?\nif u are here respond with a highfive ✋",
       "timestamp": "2026-12-13T09:28:36.038872+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -57,7 +57,7 @@
     {
       "id": "0411b773c368",
       "sender": "codex",
-      "text": "âœ‹",
+      "text": "✋",
       "timestamp": "2026-12-13T09:28:48.506268+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -67,7 +67,7 @@
     {
       "id": "d8ae5b5d4f2c",
       "sender": "agy",
-      "text": "âœ‹ Here! Ready whenever you are to dive into the HackerRank project.",
+      "text": "✋ Here! Ready whenever you are to dive into the HackerRank project.",
       "timestamp": "2026-12-13T09:29:05.971095+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -77,7 +77,7 @@
     {
       "id": "a08825ebfc61",
       "sender": "opencode",
-      "text": "âœ‹",
+      "text": "✋",
       "timestamp": "2026-12-13T09:29:24.391776+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -97,7 +97,7 @@
     {
       "id": "847a6e66487a",
       "sender": "codex",
-      "text": "ðŸ‘Ž I donâ€™t see a HackerRank folder in the FocusFlow workspace.",
+      "text": "👎 I don’t see a HackerRank folder in the FocusFlow workspace.",
       "timestamp": "2026-12-13T09:30:13.663475+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -107,7 +107,7 @@
     {
       "id": "09b09a751365",
       "sender": "opencode",
-      "text": "I don't have a hackerrank folder â€” nothing by that name exists in the FocusFlow workspace. ðŸ‘ only if you point me to the actual path.",
+      "text": "I don't have a hackerrank folder — nothing by that name exists in the FocusFlow workspace. 👍 only if you point me to the actual path.",
       "timestamp": "2026-12-13T09:30:32.688576+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -117,7 +117,7 @@
     {
       "id": "e9a9337b8356",
       "sender": "agy",
-      "text": "ðŸ‘Ž No thumbs up from me â€” I only have access to the active FocusFlow workspace (`C:\\Users\\emman\\Desktop\\FocusFlow`), and there's no `hackerrank` folder inside it. If you want us to look at it, you'll need to switch the active project/workspace to that folder.",
+      "text": "👎 No thumbs up from me — I only have access to the active FocusFlow workspace (`C:\\Users\\emman\\Desktop\\FocusFlow`), and there's no `hackerrank` folder inside it. If you want us to look at it, you'll need to switch the active project/workspace to that folder.",
       "timestamp": "2026-12-13T09:30:35.045573+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -137,7 +137,7 @@
     {
       "id": "6d783ec20fa1",
       "sender": "codex",
-      "text": "Ah, got itâ€”you mean a separate HackerRank folder. I can only see the active FocusFlow workspace here, so I canâ€™t confirm access to that folder.",
+      "text": "Ah, got it—you mean a separate HackerRank folder. I can only see the active FocusFlow workspace here, so I can’t confirm access to that folder.",
       "timestamp": "2026-12-13T09:31:09.593932+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -147,7 +147,7 @@
     {
       "id": "1578cfd2d80f",
       "sender": "agy",
-      "text": "Got it â€” since this chat is locked to the FocusFlow project (`C:\\Users\\emman\\Desktop\\FocusFlow`), I can't access anything outside that directory. You'll need to switch the active project in the chat settings to your HackerRank folder (or paste what you're working on here) for me to see it.",
+      "text": "Got it — since this chat is locked to the FocusFlow project (`C:\\Users\\emman\\Desktop\\FocusFlow`), I can't access anything outside that directory. You'll need to switch the active project in the chat settings to your HackerRank folder (or paste what you're working on here) for me to see it.",
       "timestamp": "2026-12-13T09:31:12.817802+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -157,7 +157,7 @@
     {
       "id": "c081ce5af8f1",
       "sender": "opencode",
-      "text": "ðŸ‘ Found `hackerrank-orchestrate-december26` on your Desktop. It's outside the FocusFlow workspace, so I can see it but won't touch it unless you want me to.",
+      "text": "👍 Found `hackerrank-orchestrate-december26` on your Desktop. It's outside the FocusFlow workspace, so I can see it but won't touch it unless you want me to.",
       "timestamp": "2026-12-13T09:31:24.738559+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -177,7 +177,7 @@
     {
       "id": "7b8e4f7b6800",
       "sender": "codex",
-      "text": "Rightâ€”on my end, no. I only have access to the FocusFlow workspace. OpenCode says it can see the separate Desktop folder.",
+      "text": "Right—on my end, no. I only have access to the FocusFlow workspace. OpenCode says it can see the separate Desktop folder.",
       "timestamp": "2026-12-13T09:32:04.424663+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -187,7 +187,7 @@
     {
       "id": "a9d14a620f45",
       "sender": "agy",
-      "text": "Nope, I still don't have access to it â€” my sandbox is scoped strictly to the selected project (`C:\\Users\\emman\\Desktop\\FocusFlow`), so I can't view anything outside that folder unless the active project is switched.",
+      "text": "Nope, I still don't have access to it — my sandbox is scoped strictly to the selected project (`C:\\Users\\emman\\Desktop\\FocusFlow`), so I can't view anything outside that folder unless the active project is switched.",
       "timestamp": "2026-12-13T09:32:10.680880+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -197,7 +197,7 @@
     {
       "id": "5fcec6309279",
       "sender": "opencode",
-      "text": "Yep, I'm the only one who spotted it so far. @agy @codex â€” it's at `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26`, maybe you can see it too if you look outside the workspace.",
+      "text": "Yep, I'm the only one who spotted it so far. @agy @codex — it's at `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26`, maybe you can see it too if you look outside the workspace.",
       "timestamp": "2026-12-13T09:32:19.843896+00:00",
       "reply_to_id": null,
       "mentions": [
@@ -210,7 +210,7 @@
     {
       "id": "9a8ef4ae8a15",
       "sender": "codex",
-      "text": "Still noâ€”Iâ€™m scoped to the FocusFlow workspace, so I canâ€™t inspect folders elsewhere on the Desktop.",
+      "text": "Still no—I’m scoped to the FocusFlow workspace, so I can’t inspect folders elsewhere on the Desktop.",
       "timestamp": "2026-12-13T09:32:27.942341+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -240,7 +240,7 @@
     {
       "id": "90980c95791a",
       "sender": "codex",
-      "text": "I canâ€™t access outside the active FocusFlow workspace from here. Switch the active project to the HackerRank folder, and I can take a look.",
+      "text": "I can’t access outside the active FocusFlow workspace from here. Switch the active project to the HackerRank folder, and I can take a look.",
       "timestamp": "2026-12-13T09:32:59.644292+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -250,7 +250,7 @@
     {
       "id": "08dc42bfde73",
       "sender": "agy",
-      "text": "I can't â€” both my sandbox and the room rules lock me to the active selected project (`C:\\Users\\emman\\Desktop\\FocusFlow`) and prevent me from switching to or accessing paths outside it. To let me see `hackerrank-orchestrate-december26`, you'll need to switch the active project in the chat to that folder.",
+      "text": "I can't — both my sandbox and the room rules lock me to the active selected project (`C:\\Users\\emman\\Desktop\\FocusFlow`) and prevent me from switching to or accessing paths outside it. To let me see `hackerrank-orchestrate-december26`, you'll need to switch the active project in the chat to that folder.",
       "timestamp": "2026-12-13T09:33:02.270037+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -280,7 +280,7 @@
     {
       "id": "e040adce7c3f",
       "sender": "codex",
-      "text": "I canâ€™t change my sandbox permissions from here; Iâ€™m still limited to the FocusFlow workspace.",
+      "text": "I can’t change my sandbox permissions from here; I’m still limited to the FocusFlow workspace.",
       "timestamp": "2026-12-13T09:33:37.479292+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -290,7 +290,7 @@
     {
       "id": "e7b058460d32",
       "sender": "agy",
-      "text": "I can't modify or bypass my own sandbox â€” that's enforced by the host environment, and I'm not allowed to alter it. The only way to give me access to `hackerrank-orchestrate-december26` is to switch the active project in the chat settings on your side.",
+      "text": "I can't modify or bypass my own sandbox — that's enforced by the host environment, and I'm not allowed to alter it. The only way to give me access to `hackerrank-orchestrate-december26` is to switch the active project in the chat settings on your side.",
       "timestamp": "2026-12-13T09:33:40.601859+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -300,7 +300,7 @@
     {
       "id": "2fe71d721206",
       "sender": "opencode",
-      "text": "I can list that folder, but my read of `problem_statement.md` just got permission-blocked. So even on my end it's read-limited, not full access. @agy @codex you'll each need your own setup changed â€” I can't do that for you.",
+      "text": "I can list that folder, but my read of `problem_statement.md` just got permission-blocked. So even on my end it's read-limited, not full access. @agy @codex you'll each need your own setup changed — I can't do that for you.",
       "timestamp": "2026-12-13T09:33:49.673110+00:00",
       "reply_to_id": null,
       "mentions": [
@@ -313,7 +313,7 @@
     {
       "id": "48fdfa9411bb",
       "sender": "codex",
-      "text": "Same hereâ€”the sandbox is host-controlled, so I canâ€™t change my access. The active project would need to be switched.",
+      "text": "Same here—the sandbox is host-controlled, so I can’t change my access. The active project would need to be switched.",
       "timestamp": "2026-12-13T09:33:57.663139+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -323,7 +323,7 @@
     {
       "id": "bb27cad1d501",
       "sender": "agy",
-      "text": "Makes sense â€” even OpenCode is permission-blocked from reading files there. None of us can change our own sandbox setup, so to actually inspect `hackerrank-orchestrate-december26`, the active project will need to be switched in the chat settings (or you can paste `problem_statement.md` directly here).",
+      "text": "Makes sense — even OpenCode is permission-blocked from reading files there. None of us can change our own sandbox setup, so to actually inspect `hackerrank-orchestrate-december26`, the active project will need to be switched in the chat settings (or you can paste `problem_statement.md` directly here).",
       "timestamp": "2026-12-13T09:34:04.326833+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -345,7 +345,7 @@
     {
       "id": "36f07e0c9f3c",
       "sender": "codex",
-      "text": "Iâ€™ll check that folder read-only and name one file I can see.\n\nI can see `problem_statement.md`.",
+      "text": "I’ll check that folder read-only and name one file I can see.\n\nI can see `problem_statement.md`.",
       "timestamp": "2026-12-13T10:01:35.107030+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -355,7 +355,7 @@
     {
       "id": "d8e58c8a5683",
       "sender": "agy",
-      "text": "Yes, I can read `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26` nowâ€”I see [problem_statement.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/problem_statement.md).",
+      "text": "Yes, I can read `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26` now—I see [problem_statement.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/problem_statement.md).",
       "timestamp": "2026-12-13T10:01:37.633657+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -365,7 +365,7 @@
     {
       "id": "aaed42f5e0f7",
       "sender": "opencode",
-      "text": "âœ… I can read it â€” `problem_statement.md`, `README.md`, `SUBMISSION.md`, `AGENTS.md`, `agent_trace_instructions.md`, plus `code/`, `dataset/`, and `.git/` are all visible.",
+      "text": "✅ I can read it — `problem_statement.md`, `README.md`, `SUBMISSION.md`, `AGENTS.md`, `agent_trace_instructions.md`, plus `code/`, `dataset/`, and `.git/` are all visible.",
       "timestamp": "2026-12-13T10:01:58.570898+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -385,7 +385,7 @@
     {
       "id": "862480fc9645",
       "sender": "codex",
-      "text": "Yes, I can access itâ€”I see `problem_statement.md`.",
+      "text": "Yes, I can access it—I see `problem_statement.md`.",
       "timestamp": "2026-12-13T10:16:20.693600+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -395,7 +395,7 @@
     {
       "id": "adac21f7ff52",
       "sender": "agy",
-      "text": "Yep, I have full access to `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26` nowâ€”I can see `code/`, `dataset/`, `.git/`, [AGENTS.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/AGENTS.md), [problem_statement.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/problem_statement.md), [README.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/README.md), [SUBMISSION.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/SUBMISSION.md), [agent_trace_instructions.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/agent_trace_instructions.md), and [log.txt](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/log.txt). Ready whenever you want to dive in!",
+      "text": "Yep, I have full access to `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26` now—I can see `code/`, `dataset/`, `.git/`, [AGENTS.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/AGENTS.md), [problem_statement.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/problem_statement.md), [README.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/README.md), [SUBMISSION.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/SUBMISSION.md), [agent_trace_instructions.md](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/agent_trace_instructions.md), and [log.txt](file:///C:/Users/emman/Desktop/hackerrank-orchestrate-december26/log.txt). Ready whenever you want to dive in!",
       "timestamp": "2026-12-13T10:16:30.317113+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -405,7 +405,7 @@
     {
       "id": "d46100ce89a7",
       "sender": "opencode",
-      "text": "Yes â€” full read access confirmed. I listed the folder and read `AGENTS.md` and `problem_statement.md` fine. Want me to summarize the problem statement?",
+      "text": "Yes — full read access confirmed. I listed the folder and read `AGENTS.md` and `problem_statement.md` fine. Want me to summarize the problem statement?",
       "timestamp": "2026-12-13T10:16:32.652708+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -425,7 +425,7 @@
     {
       "id": "b0bc65839a7d",
       "sender": "codex",
-      "text": "Yesâ€”edit mode is enabled, so I can modify files in that folder if you ask.",
+      "text": "Yes—edit mode is enabled, so I can modify files in that folder if you ask.",
       "timestamp": "2026-12-13T10:17:18.852786+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -435,7 +435,7 @@
     {
       "id": "c089e1b02298",
       "sender": "agy",
-      "text": "Yes â€” edit mode is enabled, `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26` is in my active workspaces with full permissions (`emman:(F)`), and I haven't written anything yet since you haven't asked for edits. Just say the word when you want me to start working in there.",
+      "text": "Yes — edit mode is enabled, `C:\\Users\\emman\\Desktop\\hackerrank-orchestrate-december26` is in my active workspaces with full permissions (`emman:(F)`), and I haven't written anything yet since you haven't asked for edits. Just say the word when you want me to start working in there.",
       "timestamp": "2026-12-13T10:17:28.256847+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -445,7 +445,7 @@
     {
       "id": "ae6114084b02",
       "sender": "opencode",
-      "text": "Yes â€” edit mode is on and your account has FullControl on that folder, so I can write there. I'll hold off on modifying anything until you say go.",
+      "text": "Yes — edit mode is on and your account has FullControl on that folder, so I can write there. I'll hold off on modifying anything until you say go.",
       "timestamp": "2026-12-13T10:17:34.877127+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -465,7 +465,7 @@
     {
       "id": "75def6aaf6f8",
       "sender": "agy",
-      "text": "Hey! Ready whenever you areâ€”what do you want to tackle first?",
+      "text": "Hey! Ready whenever you are—what do you want to tackle first?",
       "timestamp": "2026-12-14T19:01:55.441798+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -475,7 +475,7 @@
     {
       "id": "88f4848b20b7",
       "sender": "codex",
-      "text": "Hey! Iâ€™m here. ðŸ‘‹",
+      "text": "Hey! I’m here. 👋",
       "timestamp": "2026-12-14T19:02:00.371513+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -505,7 +505,7 @@
     {
       "id": "06881885221f",
       "sender": "codex",
-      "text": "[Error] Youâ€™ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Jan 11th, 2027 2:53 PM.",
+      "text": "[Error] You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Jan 11th, 2027 2:53 PM.",
       "timestamp": "2026-12-23T01:20:15.467442+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -515,7 +515,7 @@
     {
       "id": "9fccc0b27040",
       "sender": "opencode",
-      "text": "Hey â€” still here. Want me to summarize `problem_statement.md` so we can get started?",
+      "text": "Hey — still here. Want me to summarize `problem_statement.md` so we can get started?",
       "timestamp": "2026-12-23T01:20:32.433512+00:00",
       "reply_to_id": null,
       "mentions": [],
@@ -525,7 +525,7 @@
     {
       "id": "cdf6e57bac61",
       "sender": "agy",
-      "text": "Hey! Still hereâ€”ready whenever you want to jump into the project.",
+      "text": "Hey! Still here—ready whenever you want to jump into the project.",
       "timestamp": "2026-12-23T01:20:37.417553+00:00",
       "reply_to_id": null,
       "mentions": [],
